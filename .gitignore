@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Reports (generated)
+reports/ui-test-report/
+reports/api-logs-report/
+reports/unified-report/
+reports/playwright-report/
+reports/custom-test-data/
+
+# Config (user-specific)
+report-config.json
+report-config.*.json
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Generated files
+reports/traceWave-Reports/config-manager/index-generated.html
+

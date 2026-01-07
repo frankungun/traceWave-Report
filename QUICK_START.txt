@@ -1,0 +1,56 @@
+═══════════════════════════════════════════════════════════════
+  traceWave Reports - Portable Edition
+  Quick Start Guide
+═══════════════════════════════════════════════════════════════
+
+✅ READY TO USE - Install via npm!
+
+📦 INSTALLATION:
+  npm install tracewave-reports
+
+📋 QUICK SETUP (3 Steps):
+
+1. INSTALL:
+   npm install tracewave-reports
+
+2. ADD TO package.json:
+   Copy scripts from package.json (see README.md)
+
+3. RUN:
+   npm run reports:all
+   npm run reports:open
+
+📁 PACKAGE STRUCTURE:
+   node_modules/tracewave-reports/
+   ├── scripts/              ← Report generation scripts
+   ├── reports/              ← Documentation & config manager
+   │   └── traceWave-Reports/
+   └── report-config.json    ← Default configuration
+
+📚 DOCUMENTATION:
+   - README.md - Main guide
+   - INSTALLATION.md - Detailed setup
+   - node_modules/tracewave-reports/reports/traceWave-Reports/ - Full docs
+
+⚙️ REQUIREMENTS:
+   - Node.js (no npm packages needed!)
+   - Test results in CTRF format
+   - Output to: reports/playwright-report/results.json
+
+🎯 WORKS WITH:
+   ✓ Playwright
+   ✓ Cypress
+   ✓ WebDriverIO
+   ✓ Jest
+   ✓ TestCafe
+   ✓ Any framework (with CTRF format)
+
+💡 TIPS:
+   - All paths are relative (works anywhere)
+   - Self-contained HTML reports (shareable)
+   - No dependencies required
+   - Fully customizable
+
+═══════════════════════════════════════════════════════════════
+  Install: npm install tracewave-reports 🚀
+═══════════════════════════════════════════════════════════════

@@ -1,0 +1,58 @@
+{
+  "name": "tracewave-reports",
+  "version": "1.0.0",
+  "description": "Framework-agnostic test reporting system with AI-powered insights",
+  "main": "scripts/reportConfig.js",
+  "bin": {
+    "tracewave-report": "./scripts/generate-ui-report.js",
+    "tracewave-api-report": "./scripts/generate-api-report.js",
+    "tracewave-unified": "./scripts/generate-unified-report.js",
+    "tracewave-config": "./scripts/reportConfig.js"
+  },
+  "scripts": {
+    "ui-report:generate": "node scripts/generate-ui-report.js",
+    "ui-report:open": "start reports/ui-test-report/index.html",
+    "ui-report:local": "node scripts/generate-ui-report-local.js",
+    "ui-report:local:open": "start reports/ui-test-report/index-local.html",
+    "api-report:generate": "node scripts/generate-api-report.js",
+    "api-report:open": "start reports/api-logs-report/index.html",
+    "api-report:history": "node scripts/check-history.js",
+    "unified-report:generate": "node scripts/generate-unified-report.js",
+    "unified-report:open": "start reports/unified-report/index.html",
+    "reports:all": "npm run ui-report:generate && npm run api-report:generate && npm run unified-report:generate",
+    "reports:open": "start reports/unified-report/index.html",
+    "config": "node scripts/reportConfig.js",
+    "config:manager": "node scripts/open-config-manager.js",
+    "postinstall": "node scripts/postinstall.js"
+  },
+  "keywords": [
+    "test-reports",
+    "test-automation",
+    "playwright",
+    "cypress",
+    "webdriverio",
+    "jest",
+    "testcafe",
+    "ctrf",
+    "test-reporting",
+    "ai-insights",
+    "test-analytics"
+  ],
+  "author": "",
+  "license": "MIT",
+  "files": [
+    "scripts/**/*",
+    "reports/**/*",
+    "report-config.json",
+    "README.md",
+    "INSTALLATION.md"
+  ],
+  "engines": {
+    "node": ">=14.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/frankungun/traceWave-Report.git"
+  }
+}
+

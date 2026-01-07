@@ -1,0 +1,33 @@
+# Development files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Test files
+test/
+tests/
+*.test.js
+*.spec.js
+
+# Build artifacts
+dist/
+build/
+coverage/
+
+# Documentation (keep in package)
+# README.md
+# INSTALLATION.md
+
+# Config templates
+package.json.template
+
+# Quick start (not needed in package)
+QUICK_START.txt
+
