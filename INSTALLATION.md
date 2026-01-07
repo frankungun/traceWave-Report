@@ -2,10 +2,12 @@
 
 ## Installation Methods
 
-### Method 1: npm Install (Recommended)
+### Method 1: GitHub Install (Current - Recommended)
+
+Since the package is not yet published to npm registry, install directly from GitHub:
 
 ```bash
-npm install tracewave-reports
+npm install git+https://github.com/frankungun/traceWave-Report.git
 ```
 
 After installation, the package automatically:
@@ -13,7 +15,13 @@ After installation, the package automatically:
 - Initializes default configuration
 - Sets up all required files
 
-### Method 2: Manual Copy
+### Method 2: npm Install (When Published)
+
+```bash
+npm install tracewave-reports
+```
+
+### Method 3: Manual Copy
 
 Copy the following directories and files to your test automation project root:
 
@@ -45,7 +53,11 @@ Copy the following directories and files to your test automation project root:
 ### Step 1: Install Package
 
 ```bash
-npm install tracewave-reports
+# Install from GitHub (current method)
+npm install git+https://github.com/frankungun/traceWave-Report.git
+
+# Or when published to npm:
+# npm install tracewave-reports
 ```
 
 ### Step 2: Update package.json
@@ -58,12 +70,16 @@ Add these scripts to your `package.json`:
     "ui-report:generate": "node node_modules/tracewave-reports/scripts/generate-ui-report.js",
     "ui-report:open": "start reports/ui-test-report/index.html",
     "ui-report:local": "node node_modules/tracewave-reports/scripts/generate-ui-report-local.js",
+    "ui-report:local:open": "start reports/ui-test-report/index-local.html",
     "api-report:generate": "node node_modules/tracewave-reports/scripts/generate-api-report.js",
     "api-report:open": "start reports/api-logs-report/index.html",
+    "api-report:history": "node node_modules/tracewave-reports/scripts/check-history.js",
     "unified-report:generate": "node node_modules/tracewave-reports/scripts/generate-unified-report.js",
     "unified-report:open": "start reports/unified-report/index.html",
     "reports:all": "npm run ui-report:generate && npm run api-report:generate && npm run unified-report:generate",
     "reports:open": "start reports/unified-report/index.html",
+    "report:local": "npm run ui-report:local && npm run ui-report:local:open",
+    "test:local": "playwright test && npm run ui-report:local && npm run ui-report:local:open",
     "config": "node node_modules/tracewave-reports/scripts/reportConfig.js",
     "config:manager": "node node_modules/tracewave-reports/scripts/open-config-manager.js"
   }
@@ -148,7 +164,7 @@ npm run reports:open
 
 ## Verification Checklist
 
-- [ ] Package installed: `npm install tracewave-reports`
+- [ ] Package installed: `npm install git+https://github.com/frankungun/traceWave-Report.git`
 - [ ] npm scripts added to package.json
 - [ ] Test framework outputs to `reports/playwright-report/results.json`
 - [ ] Can run `npm run config` without errors

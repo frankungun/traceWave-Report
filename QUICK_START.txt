@@ -3,15 +3,15 @@
   Quick Start Guide
 ═══════════════════════════════════════════════════════════════
 
-✅ READY TO USE - Install via npm!
+✅ READY TO USE - Install from GitHub!
 
 📦 INSTALLATION:
-  npm install tracewave-reports
+  npm install git+https://github.com/frankungun/traceWave-Report.git
 
 📋 QUICK SETUP (3 Steps):
 
 1. INSTALL:
-   npm install tracewave-reports
+   npm install git+https://github.com/frankungun/traceWave-Report.git
 
 2. ADD TO package.json:
    Copy scripts from package.json (see README.md)
@@ -52,5 +52,5 @@
    - Fully customizable
 
 ═══════════════════════════════════════════════════════════════
-  Install: npm install tracewave-reports 🚀
+  Install: npm install git+https://github.com/frankungun/traceWave-Report.git 🚀
 ═══════════════════════════════════════════════════════════════
