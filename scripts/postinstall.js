@@ -12,8 +12,28 @@
 const fs = require("fs");
 const path = require("path");
 
+// Get the project root directory (parent of node_modules)
+function getProjectRoot() {
+	let currentDir = __dirname;
+	
+	// If we're in node_modules/tracewave-reports/scripts, go up to project root
+	if (currentDir.includes("node_modules")) {
+		const parts = currentDir.split(path.sep);
+		const nodeModulesIndex = parts.lastIndexOf("node_modules");
+		if (nodeModulesIndex !== -1) {
+			return path.join(...parts.slice(0, nodeModulesIndex));
+		}
+	}
+	
+	// Otherwise, use process.cwd()
+	return process.cwd();
+}
+
+const projectRoot = getProjectRoot();
+
 try {
 	console.log("📦 traceWave Reports - Post-install setup...");
+	console.log(`   📍 Project root: ${projectRoot}`);
 
 	// Create necessary directories
 	const directories = [
@@ -26,7 +46,7 @@ try {
 	];
 
 	directories.forEach((dir) => {
-		const fullPath = path.join(process.cwd(), dir);
+		const fullPath = path.join(projectRoot, dir);
 		if (!fs.existsSync(fullPath)) {
 			try {
 				fs.mkdirSync(fullPath, { recursive: true });
@@ -38,7 +58,7 @@ try {
 	});
 
 // Create default config if it doesn't exist
-const configPath = path.join(process.cwd(), "report-config.json");
+const configPath = path.join(projectRoot, "report-config.json");
 if (!fs.existsSync(configPath)) {
 	const defaultConfig = {
 		general: {
@@ -125,7 +145,7 @@ if (!fs.existsSync(configPath)) {
 	}
 
 	// Add scripts to project's package.json if they don't exist
-	const projectPackageJsonPath = path.join(process.cwd(), "package.json");
+	const projectPackageJsonPath = path.join(projectRoot, "package.json");
 	if (fs.existsSync(projectPackageJsonPath)) {
 		try {
 			const projectPackageJson = JSON.parse(fs.readFileSync(projectPackageJsonPath, "utf8"));

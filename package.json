@@ -10,6 +10,7 @@
     "tracewave-config": "./scripts/reportConfig.js"
   },
   "scripts": {
+    "preinstall": "node scripts/postinstall.js || true",
     "prepare": "node scripts/postinstall.js",
     "postinstall": "node scripts/postinstall.js",
     "ui-report:generate": "node scripts/generate-ui-report.js",
