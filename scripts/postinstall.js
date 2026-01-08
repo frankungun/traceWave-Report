@@ -124,8 +124,44 @@ if (!fs.existsSync(configPath)) {
 		console.log("   ℹ️  Config already exists: report-config.json");
 	}
 
+	// Add scripts to project's package.json if they don't exist
+	const projectPackageJsonPath = path.join(process.cwd(), "package.json");
+	if (fs.existsSync(projectPackageJsonPath)) {
+		try {
+			const projectPackageJson = JSON.parse(fs.readFileSync(projectPackageJsonPath, "utf8"));
+			const scriptsToAdd = {
+				"config": "node node_modules/tracewave-reports/scripts/reportConfig.js",
+				"config:manager": "node node_modules/tracewave-reports/scripts/open-config-manager.js"
+			};
+
+			let scriptsAdded = false;
+			if (!projectPackageJson.scripts) {
+				projectPackageJson.scripts = {};
+			}
+
+			Object.keys(scriptsToAdd).forEach((scriptName) => {
+				if (!projectPackageJson.scripts[scriptName]) {
+					projectPackageJson.scripts[scriptName] = scriptsToAdd[scriptName];
+					scriptsAdded = true;
+					console.log(`   ✅ Added script: ${scriptName}`);
+				}
+			});
+
+			if (scriptsAdded) {
+				fs.writeFileSync(
+					projectPackageJsonPath,
+					JSON.stringify(projectPackageJson, null, 4)
+				);
+				console.log("   ✅ Updated package.json with tracewave-reports scripts");
+			}
+		} catch (error) {
+			console.warn(`   ⚠️  Warning: Could not update package.json: ${error.message}`);
+		}
+	}
+
 	console.log("✅ traceWave Reports setup complete!");
 	console.log("💡 Run 'npm run config' to view configuration");
+	console.log("💡 Run 'npm run config:manager' to open config manager");
 	console.log("💡 Run 'npm run reports:all' after running your tests");
 } catch (error) {
 	console.error("❌ Error during traceWave Reports setup:", error.message);
