@@ -10,6 +10,8 @@
     "tracewave-config": "./scripts/reportConfig.js"
   },
   "scripts": {
+    "prepare": "node scripts/postinstall.js",
+    "postinstall": "node scripts/postinstall.js",
     "ui-report:generate": "node scripts/generate-ui-report.js",
     "ui-report:open": "start reports/ui-test-report/index.html",
     "ui-report:local": "node scripts/generate-ui-report-local.js",
@@ -22,8 +24,7 @@
     "reports:all": "npm run ui-report:generate && npm run api-report:generate && npm run unified-report:generate",
     "reports:open": "start reports/unified-report/index.html",
     "config": "node scripts/reportConfig.js",
-    "config:manager": "node scripts/open-config-manager.js",
-    "postinstall": "node scripts/postinstall.js"
+    "config:manager": "node scripts/open-config-manager.js"
   },
   "keywords": [
     "test-reports",
@@ -38,7 +39,7 @@
     "ai-insights",
     "test-analytics"
   ],
-  "author": "",
+  "author": "frankungun",
   "license": "MIT",
   "files": [
     "scripts/**/*",

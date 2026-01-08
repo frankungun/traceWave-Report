@@ -3,30 +3,39 @@
 /**
  * Post-install script for traceWave Reports
  * Creates necessary directories and initializes configuration
+ * 
+ * This script runs automatically when the package is installed:
+ * - From npm registry: via postinstall hook
+ * - From GitHub: via prepare hook (npm 5.0.0+)
  */
 
 const fs = require("fs");
 const path = require("path");
 
-console.log("📦 traceWave Reports - Post-install setup...");
+try {
+	console.log("📦 traceWave Reports - Post-install setup...");
 
-// Create necessary directories
-const directories = [
-	"reports/ui-test-report",
-	"reports/api-logs-report",
-	"reports/unified-report",
-	"reports/playwright-report",
-	"reports/custom-test-data",
-	"src/resources"
-];
+	// Create necessary directories
+	const directories = [
+		"reports/ui-test-report",
+		"reports/api-logs-report",
+		"reports/unified-report",
+		"reports/playwright-report",
+		"reports/custom-test-data",
+		"src/resources"
+	];
 
-directories.forEach((dir) => {
-	const fullPath = path.join(process.cwd(), dir);
-	if (!fs.existsSync(fullPath)) {
-		fs.mkdirSync(fullPath, { recursive: true });
-		console.log(`   ✅ Created: ${dir}`);
-	}
-});
+	directories.forEach((dir) => {
+		const fullPath = path.join(process.cwd(), dir);
+		if (!fs.existsSync(fullPath)) {
+			try {
+				fs.mkdirSync(fullPath, { recursive: true });
+				console.log(`   ✅ Created: ${dir}`);
+			} catch (error) {
+				console.warn(`   ⚠️  Warning: Could not create ${dir}: ${error.message}`);
+			}
+		}
+	});
 
 // Create default config if it doesn't exist
 const configPath = path.join(process.cwd(), "report-config.json");
@@ -105,11 +114,23 @@ if (!fs.existsSync(configPath)) {
 		}
 	};
 
-	fs.writeFileSync(configPath, JSON.stringify(defaultConfig, null, 2));
-	console.log("   ✅ Created: report-config.json");
-}
+		try {
+			fs.writeFileSync(configPath, JSON.stringify(defaultConfig, null, 2));
+			console.log("   ✅ Created: report-config.json");
+		} catch (error) {
+			console.warn(`   ⚠️  Warning: Could not create report-config.json: ${error.message}`);
+		}
+	} else {
+		console.log("   ℹ️  Config already exists: report-config.json");
+	}
 
-console.log("✅ traceWave Reports setup complete!");
-console.log("💡 Run 'npm run config' to view configuration");
-console.log("💡 Run 'npm run reports:all' after running your tests");
+	console.log("✅ traceWave Reports setup complete!");
+	console.log("💡 Run 'npm run config' to view configuration");
+	console.log("💡 Run 'npm run reports:all' after running your tests");
+} catch (error) {
+	console.error("❌ Error during traceWave Reports setup:", error.message);
+	console.error(error.stack);
+	// Don't fail the installation, just warn
+	process.exit(0);
+}
 
