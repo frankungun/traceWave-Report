@@ -150,8 +150,36 @@ if (!fs.existsSync(configPath)) {
 		try {
 			const projectPackageJson = JSON.parse(fs.readFileSync(projectPackageJsonPath, "utf8"));
 			const scriptsToAdd = {
+				// Configuration
 				"config": "node node_modules/tracewave-reports/scripts/reportConfig.js",
-				"config:manager": "node node_modules/tracewave-reports/scripts/open-config-manager.js"
+				"config:manager": "node node_modules/tracewave-reports/scripts/open-config-manager.js",
+				"report:config": "node node_modules/tracewave-reports/scripts/reportConfig.js",
+				"report:config:open": "node node_modules/tracewave-reports/scripts/open-config-manager.js",
+				
+				// UI Reports
+				"ui-report:generate": "node node_modules/tracewave-reports/scripts/generate-ui-report.js",
+				"ui-report:open": "start reports/ui-test-report/index.html",
+				"report:ui": "node node_modules/tracewave-reports/scripts/generate-ui-report.js",
+				"report:ui-open": "start reports/ui-test-report/index.html",
+				
+				// API Reports
+				"api-report:generate": "node node_modules/tracewave-reports/scripts/generate-api-report.js",
+				"api-report:open": "start reports/api-logs-report/index.html",
+				"report:api": "node node_modules/tracewave-reports/scripts/generate-api-report.js",
+				"report:api-open": "start reports/api-logs-report/index.html",
+				
+				// Unified Reports
+				"unified-report:generate": "node node_modules/tracewave-reports/scripts/generate-unified-report.js",
+				"unified-report:open": "start reports/unified-report/index.html",
+				"report:unified": "node node_modules/tracewave-reports/scripts/generate-unified-report.js",
+				
+				// All Reports
+				"reports:all": "npm run ui-report:generate && npm run api-report:generate && npm run unified-report:generate",
+				"reports:open": "start reports/unified-report/index.html",
+				
+				// Local Reports
+				"report:local": "node node_modules/tracewave-reports/scripts/generate-ui-report-local.js",
+				"report:local-open": "start reports/ui-test-report/index-local.html"
 			};
 
 			let scriptsAdded = false;
