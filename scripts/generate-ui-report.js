@@ -542,6 +542,38 @@ function extractSuite(suiteString) {
 	return "Other";
 }
 
+// Cache for spec file path -> hub (avoid re-reading same file)
+const hubFromSpecCache = {};
+
+/**
+ * Extract hub from a spec file by reading the describe block config (e.g. hub: "opshub").
+ * No hardcoded hubs - any hub value in the describe config is used.
+ */
+function getHubFromSpecFile(specFilePath) {
+	if (!specFilePath) return "other";
+	const normalized = normalizeFilePath(specFilePath);
+	if (hubFromSpecCache[normalized] !== undefined) {
+		return hubFromSpecCache[normalized];
+	}
+	let hub = "other";
+	try {
+		const absolutePath = path.isAbsolute(specFilePath)
+			? specFilePath
+			: path.join(process.cwd(), specFilePath.replace(/\\/g, path.sep));
+		if (fs.existsSync(absolutePath)) {
+			const content = fs.readFileSync(absolutePath, "utf-8");
+			const match = content.match(/hub\s*:\s*["']([^"']+)["']/);
+			if (match && match[1]) {
+				hub = match[1].trim().toLowerCase();
+			}
+		}
+	} catch (e) {
+		// ignore
+	}
+	hubFromSpecCache[normalized] = hub;
+	return hub;
+}
+
 // Extract tags from test suite name
 function extractTags(suiteName) {
 	if (!suiteName) return [];
@@ -1310,6 +1342,62 @@ function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurr
 		}
 	}
 
+	// 10. Hub-specific analysis (when multiple hubs present)
+	if (tests && tests.length > 0) {
+		const hubGroups = {};
+		tests.forEach((t) => {
+			const h = t.hub || "other";
+			if (!hubGroups[h]) hubGroups[h] = [];
+			hubGroups[h].push(t);
+		});
+		const hubNames = Object.keys(hubGroups).sort();
+		if (hubNames.length > 1) {
+			const hubStats = hubNames.map((hub) => {
+				const list = hubGroups[hub];
+				const total = list.length;
+				const passed = list.filter((t) => t.status === "passed").length;
+				const failed = list.filter((t) => t.status === "failed").length;
+				const passRate = total > 0 ? parseFloat((((passed / total) * 100).toFixed(1))) : 0;
+				return { hub, total, passed, failed, passRate };
+			});
+
+			// Hub performance breakdown
+			const breakdown = hubStats
+				.map((s) => {
+					const label = s.hub.charAt(0).toUpperCase() + s.hub.slice(1);
+					return `${label}: ${s.passed}/${s.total} (${s.passRate}%)`;
+				})
+				.join(" | ");
+			insights.push({
+				type: "success",
+				icon: "🔀",
+				title: "Hub Performance Breakdown",
+				message: `Multi-hub run detected. ${breakdown}`,
+			});
+
+			// Best performing hub
+			const sortedByRate = [...hubStats].sort((a, b) => b.passRate - a.passRate);
+			const best = sortedByRate[0];
+			const worst = sortedByRate[sortedByRate.length - 1];
+			if (best) {
+				insights.push({
+					type: best.passRate >= 90 ? "success" : best.passRate >= 70 ? "warning" : "critical",
+					icon: "🏆",
+					title: "Best Performing Hub",
+					message: `${best.hub.charAt(0).toUpperCase() + best.hub.slice(1)}: ${best.passed}/${best.total} passed (${best.passRate}%) — highest pass rate in this run`,
+				});
+			}
+			if (worst && worst.hub !== best?.hub && worst.failed > 0) {
+				insights.push({
+					type: worst.passRate >= 90 ? "success" : worst.passRate >= 70 ? "warning" : "critical",
+					icon: "⚠️",
+					title: "Hub Needing Attention",
+					message: `${worst.hub.charAt(0).toUpperCase() + worst.hub.slice(1)}: ${worst.passed}/${worst.total} passed (${worst.passRate}%) — ${worst.failed} failed test(s). Consider prioritizing fixes here.`,
+				});
+			}
+		}
+	}
+
 	console.log(
 		`📊 Generated ${insights.length} AI insights (historyForComparison: ${historyForComparison.length} runs)`
 	);
@@ -1341,7 +1429,8 @@ function calculateStats(results) {
 
 	tests.forEach((test) => {
 		// Normalize file path to relative
-		test.filePath = normalizeFilePath(test.filePath);
+		test.filePath = normalizeFilePath(test.filePath || test.file || "");
+		test.hub = getHubFromSpecFile(path.join(process.cwd(), test.filePath));
 
 		const module = extractModule(test.filePath);
 		const suite = extractSuite(test.suite);
@@ -2353,9 +2442,16 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 										: ""
 								}
                 
-                ${Object.entries(suiteStats)
-									.sort((a, b) => b[1].total - a[1].total)
-									.map(([suiteName, suiteData], suiteIndex) => {
+                ${(() => {
+									const entries = Object.entries(suiteStats).sort((a, b) => b[1].total - a[1].total);
+									const hubGroups = {};
+									entries.forEach(([sn, sd]) => {
+										const hub = sd.tests?.[0]?.hub || "other";
+										if (!hubGroups[hub]) hubGroups[hub] = [];
+										hubGroups[hub].push([sn, sd]);
+									});
+									const hubNames = Object.keys(hubGroups).sort();
+									const renderSuite = (suiteName, suiteData, suiteIndex) => {
 										const suitePassRate =
 											suiteData.total > 0 ? ((suiteData.passed / suiteData.total) * 100).toFixed(1) : 0;
 										const suiteTests = suiteData.tests;
@@ -3144,9 +3240,20 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
                         </table>
                     </div>
                 </details>
-                `;
-									})
-									.join("")}
+                        `;
+									};
+									if (hubNames.length <= 1) return entries.map((e, i) => renderSuite(e[0], e[1], i)).join("");
+									return hubNames
+										.map((hub) => {
+											const label = hub.charAt(0).toUpperCase() + hub.slice(1);
+											const suiteEntries = hubGroups[hub];
+											const hubTotal = suiteEntries.reduce((s, [_, d]) => s + d.total, 0);
+											const hubPassed = suiteEntries.reduce((s, [_, d]) => s + d.passed, 0);
+											const hubPassRate = hubTotal > 0 ? ((hubPassed / hubTotal) * 100).toFixed(1) : 0;
+											return `<details class="hub-group-details" style="margin-bottom: 20px; border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 12px; background: #fffbf7; box-shadow: 0 2px 8px rgba(0,0,0,0.06); overflow: hidden;"><summary style="padding: 14px 18px; cursor: pointer; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 12px; background: linear-gradient(135deg, #ffedd5 0%, #fed7aa 100%); border-bottom: 1px solid rgba(251, 191, 36, 0.3); user-select: none; transition: background 0.2s ease;"><span style="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; background: rgba(245, 158, 11, 0.25); border-radius: 8px; font-size: 16px;">🔀</span><span style="font-size: 15px; color: #1f2937;">${label}</span><span style="margin-left: auto; font-size: 12px; font-weight: 500; color: #6b7280;">${hubPassed}/${hubTotal} passed</span><span style="font-size: 13px; font-weight: 700; color: ${hubPassRate >= 90 ? "#059669" : hubPassRate >= 70 ? "#d97706" : "#dc2626"};">(${hubPassRate}%)</span></summary><div style="padding: 12px; background: #ffffff;">${suiteEntries.map((e, i) => renderSuite(e[0], e[1], i)).join("")}</div></details>`;
+										})
+										.join("");
+								})()}
             </div>
             
             <!-- All Tests List Tab -->
@@ -3324,9 +3431,16 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 										: ""
 								}
                 
-                ${tests
-									.filter((test) => test.status !== "passed" && test.status !== "skipped")
-									.map((test, index) => {
+                ${(() => {
+									const failedTests = tests.filter((t) => t.status !== "passed" && t.status !== "skipped");
+									const failedByHub = {};
+									failedTests.forEach((t) => {
+										const h = t.hub || "other";
+										if (!failedByHub[h]) failedByHub[h] = [];
+										failedByHub[h].push(t);
+									});
+									const failedHubNames = Object.keys(failedByHub).sort();
+									const renderFailedTest = (test, index) => {
 										const module = extractModule(test.filePath);
 										const browser = test.suite?.split(" > ")[0] || "unknown";
 										const screenshotAttachment = test.attachments?.find((a) => a.name === "screenshot");
@@ -3523,8 +3637,16 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
                     </div>
                 </details>
                 `;
-									})
-									.join("")}
+									};
+									if (failedHubNames.length <= 1) return failedTests.map((t, i) => renderFailedTest(t, i)).join("");
+									return failedHubNames
+										.map((hub) => {
+											const label = hub.charAt(0).toUpperCase() + hub.slice(1);
+											const hubFailed = failedByHub[hub];
+											return `<details class="hub-group-details" style="margin-bottom: 20px; border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 12px; background: #fffbf7; box-shadow: 0 2px 8px rgba(0,0,0,0.06); overflow: hidden;"><summary style="padding: 14px 18px; cursor: pointer; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 12px; background: linear-gradient(135deg, #ffedd5 0%, #fed7aa 100%); border-bottom: 1px solid rgba(251, 191, 36, 0.3); user-select: none; transition: background 0.2s ease;"><span style="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; background: rgba(245, 158, 11, 0.25); border-radius: 8px; font-size: 16px;">🔀</span><span style="font-size: 15px; color: #1f2937;">${label}</span><span style="margin-left: auto; font-size: 12px; font-weight: 500; color: #dc2626;">${hubFailed.length} failed</span></summary><div style="padding: 12px; background: #ffffff;">${hubFailed.map((t, i) => renderFailedTest(t, i)).join("")}</div></details>`;
+										})
+										.join("");
+								})()}
             </div>
             `
 								: ""
@@ -3939,29 +4061,26 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
                 ${
 									enableCharts
 										? `
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 20px; margin-bottom: 30px;">
+                <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 30px;">
                     <!-- Pass Rate Trend Chart -->
-                    <div style="background: white; border: 1px solid #e5e7eb; padding: 20px; border-radius: 8px;">
-                        <h3 style="font-size: 16px; margin-bottom: 15px; color: #374151;">📊 Pass Rate Trend</h3>
-                        <canvas id="passRateChart" style="max-height: 250px;"></canvas>
+                    <div style="background: white; border: 1px solid #e5e7eb; padding: 16px; border-radius: 8px; min-width: 0;">
+                        <h3 style="font-size: 14px; margin-bottom: 10px; color: #374151;">📊 Pass Rate Trend</h3>
+                        <canvas id="passRateChart" style="max-height: 220px; width: 100% !important;"></canvas>
                     </div>
-                    
                     <!-- Execution Time Trend Chart -->
-                    <div style="background: white; border: 1px solid #e5e7eb; padding: 20px; border-radius: 8px;">
-                        <h3 style="font-size: 16px; margin-bottom: 15px; color: #374151;">⏱️ Execution Time Trend</h3>
-                        <canvas id="executionTimeChart" style="max-height: 250px;"></canvas>
+                    <div style="background: white; border: 1px solid #e5e7eb; padding: 16px; border-radius: 8px; min-width: 0;">
+                        <h3 style="font-size: 14px; margin-bottom: 10px; color: #374151;">⏱️ Execution Time Trend</h3>
+                        <canvas id="executionTimeChart" style="max-height: 220px; width: 100% !important;"></canvas>
                     </div>
-                    
                     <!-- Failures Trend Chart -->
-                    <div style="background: white; border: 1px solid #e5e7eb; padding: 20px; border-radius: 8px;">
-                        <h3 style="font-size: 16px; margin-bottom: 15px; color: #374151;">❌ Failures Trend</h3>
-                        <canvas id="failuresChart" style="max-height: 250px;"></canvas>
+                    <div style="background: white; border: 1px solid #e5e7eb; padding: 16px; border-radius: 8px; min-width: 0;">
+                        <h3 style="font-size: 14px; margin-bottom: 10px; color: #374151;">❌ Failures Trend</h3>
+                        <canvas id="failuresChart" style="max-height: 220px; width: 100% !important;"></canvas>
                     </div>
-                    
                     <!-- Retries Trend Chart -->
-                    <div style="background: white; border: 1px solid #e5e7eb; padding: 20px; border-radius: 8px;">
-                        <h3 style="font-size: 16px; margin-bottom: 15px; color: #374151;">🔄 Retries Trend</h3>
-                        <canvas id="retriesChart" style="max-height: 250px;"></canvas>
+                    <div style="background: white; border: 1px solid #e5e7eb; padding: 16px; border-radius: 8px; min-width: 0;">
+                        <h3 style="font-size: 14px; margin-bottom: 10px; color: #374151;">🔄 Retries Trend</h3>
+                        <canvas id="retriesChart" style="max-height: 220px; width: 100% !important;"></canvas>
                     </div>
                 </div>
                 `
@@ -4416,13 +4535,16 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
                     
                     const testNameDiv = row.querySelector('td:first-child > div:first-child');
                     const filePathDiv = row.querySelector('td:first-child > div[style*="monospace"]');
+                    const tagBadges = row.querySelectorAll('td:first-child .tag-badge');
+                    const tagsStr = Array.from(tagBadges).map((s) => s.textContent.trim()).filter(Boolean).join(', ');
                     
                     const testName = testNameDiv?.textContent.trim() || '';
                     const filePath = filePathDiv?.textContent.trim() || '';
                     
                     exportData.push({
                         description: suiteName,
-                        test: testName + (filePath ? ' ' + filePath : '')
+                        test: testName + (filePath ? ' ' + filePath : ''),
+                        tag: tagsStr || ''
                     });
                 });
             });
@@ -4440,11 +4562,12 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
         };
         
         function exportToCSV(data) {
-            const headers = ['Description', 'Test'];
+            const headers = ['Description', 'Test', 'Tag'];
             const rows = [headers.join(',')];
             
             data.forEach(row => {
-                rows.push('"' + row.description + '","' + row.test + '"');
+                const esc = (v) => (v || '').replace(/"/g, '""');
+                rows.push('"' + esc(row.description) + '","' + esc(row.test) + '","' + esc(row.tag) + '"');
             });
             
             const csvContent = rows.join('\\n');
@@ -4461,13 +4584,15 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
             let excelContent = '\\uFEFF';
             excelContent += '<html><head><meta charset="UTF-8"><' + '/head><body>';
             excelContent += '<table border="1"><thead><tr>';
-            excelContent += '<th>Description<' + '/th><th>Test<' + '/th>';
+            excelContent += '<th>Description<' + '/th><th>Test<' + '/th><th>Tag<' + '/th>';
             excelContent += '<' + '/tr><' + '/thead><tbody>';
             
             data.forEach(row => {
+                const tagEsc = (v) => (v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
                 excelContent += '<tr>';
-                excelContent += '<td>' + row.description + '<' + '/td>';
-                excelContent += '<td>' + row.test + '<' + '/td>';
+                excelContent += '<td>' + tagEsc(row.description) + '<' + '/td>';
+                excelContent += '<td>' + tagEsc(row.test) + '<' + '/td>';
+                excelContent += '<td>' + tagEsc(row.tag) + '<' + '/td>';
                 excelContent += '<' + '/tr>';
             });
             

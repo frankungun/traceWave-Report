@@ -314,6 +314,39 @@ function extractSuite(suiteString) {
 	return "Other";
 }
 
+// Cache for spec file path -> hub (avoid re-reading same file)
+const hubFromSpecCache = {};
+
+/**
+ * Extract hub from a spec file by reading the describe block config (e.g. hub: "opshub").
+ * No hardcoded hubs - any hub value in the describe config is used.
+ */
+function getHubFromSpecFile(specFilePath) {
+	if (!specFilePath) return "other";
+	const normalized = normalizeFilePath(specFilePath);
+	if (hubFromSpecCache[normalized] !== undefined) {
+		return hubFromSpecCache[normalized];
+	}
+	let hub = "other";
+	try {
+		const absolutePath = path.isAbsolute(specFilePath)
+			? specFilePath
+			: path.join(process.cwd(), specFilePath.replace(/\\/g, path.sep));
+		if (fs.existsSync(absolutePath)) {
+			const content = fs.readFileSync(absolutePath, "utf-8");
+			// Match hub: "xxx" or hub: 'xxx' from describe config (describeWithXxxConfig({ ... hub: "opshub" ... }))
+			const match = content.match(/hub\s*:\s*["']([^"']+)["']/);
+			if (match && match[1]) {
+				hub = match[1].trim().toLowerCase();
+			}
+		}
+	} catch (e) {
+		// ignore
+	}
+	hubFromSpecCache[normalized] = hub;
+	return hub;
+}
+
 function extractTags(suiteName) {
 	if (!suiteName) return [];
 	const tagMatches = suiteName.match(/@[\w-]+/g);
@@ -467,6 +500,12 @@ function generateLocalReport() {
 		console.error("❌ No test results found");
 		process.exit(1);
 	}
+
+	// Normalize file paths and enrich each test with hub from describe block (no hardcoded hubs)
+	tests.forEach((test) => {
+		test.filePath = normalizeFilePath(test.filePath || test.file || "");
+		test.hub = getHubFromSpecFile(path.join(process.cwd(), test.filePath));
+	});
 
 	// Read additional data
 	const customTestData = readCustomTestData();
@@ -987,6 +1026,34 @@ function generateLocalReport() {
         </div>
         
         <div class="content">
+            ${(() => {
+									const groupedByHubTop = {};
+									tests.forEach((t) => {
+										const hub = t.hub || "other";
+										const suite = extractSuite(t.suite);
+										if (!groupedByHubTop[hub]) groupedByHubTop[hub] = {};
+										if (!groupedByHubTop[hub][suite]) groupedByHubTop[hub][suite] = [];
+										groupedByHubTop[hub][suite].push(t);
+									});
+									const hubNamesTop = Object.keys(groupedByHubTop).sort();
+									if (hubNamesTop.length <= 1) return "";
+									const itemsTop = hubNamesTop.map((hub) => {
+										const suitesMap = groupedByHubTop[hub];
+										const hubTests = Object.keys(suitesMap).flatMap((s) => suitesMap[s]);
+										const total = hubTests.length;
+										const passed = hubTests.filter((x) => x.status === "passed").length;
+										const passRate = total > 0 ? Math.round((passed / total) * 100) : 0;
+										return { label: hub.charAt(0).toUpperCase() + hub.slice(1), passRate };
+									});
+									const trendBarsTop = itemsTop
+										.map((item, i) => {
+											const barColor = item.passRate >= 90 ? "#10b981" : item.passRate >= 70 ? "#f59e0b" : "#ef4444";
+											const arrow = i < itemsTop.length - 1 ? '<span style="margin: 0 6px; color: #9ca3af; font-weight: bold;">→</span>' : "";
+											return `<span style="display: inline-flex; align-items: center; flex: 1; min-width: 0;"><span style="font-weight: 600; color: #1a202c; font-size: 12px; white-space: nowrap; margin-right: 8px;">${item.label}</span><span style="flex: 1; max-width: 80px; height: 8px; background: #e5e7eb; border-radius: 4px; overflow: hidden;"><span style="display: block; height: 100%; width: ${item.passRate}%; background: ${barColor}; border-radius: 4px;"></span></span><span style="font-size: 11px; font-weight: 700; color: ${barColor}; margin-left: 6px;">${item.passRate}%</span>${arrow}</span>`;
+										})
+										.join("");
+									return `<div style="margin-bottom: 20px; padding: 14px 16px; background: #fff7ed; border: 1px solid ${primaryColor}; border-radius: 8px;"><div style="font-size: 11px; font-weight: 600; color: #6b7280; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.5px;">📈 Hub success trend</div><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 4px;">${trendBarsTop}</div></div>`;
+								})()}
             <h2>🧪 All Tests</h2>
             
             <div class="filter-container">
@@ -1002,32 +1069,33 @@ function generateLocalReport() {
             
             <div id="testList">
                 ${(() => {
-									// Group tests by suite (main description)
-									const groupedBySuite = {};
+									// Group tests by hub (from describe block), then by suite
+									const groupedByHub = {};
 									tests.forEach((test) => {
+										const hub = test.hub || "other";
 										const suite = extractSuite(test.suite);
-										if (!groupedBySuite[suite]) {
-											groupedBySuite[suite] = [];
-										}
-										groupedBySuite[suite].push(test);
+										if (!groupedByHub[hub]) groupedByHub[hub] = {};
+										if (!groupedByHub[hub][suite]) groupedByHub[hub][suite] = [];
+										groupedByHub[hub][suite].push(test);
 									});
+									const hubNames = Object.keys(groupedByHub).sort();
+									const singleHub = hubNames.length === 1;
 
-									// Sort suites by name
-									const sortedSuites = Object.keys(groupedBySuite).sort();
+									function renderSuitesSection(suitesMap) {
+										const sortedSuites = Object.keys(suitesMap).sort();
+										return sortedSuites
+											.map((suite) => {
+												const suiteTests = suitesMap[suite];
+												const suiteStats = {
+													total: suiteTests.length,
+													passed: suiteTests.filter((t) => t.status === "passed").length,
+													failed: suiteTests.filter((t) => t.status === "failed").length,
+													skipped: suiteTests.filter((t) => t.status === "skipped").length,
+												};
+												const suitePassRate =
+													suiteStats.total > 0 ? ((suiteStats.passed / suiteStats.total) * 100).toFixed(1) : 0;
 
-									return sortedSuites
-										.map((suite) => {
-											const suiteTests = groupedBySuite[suite];
-											const suiteStats = {
-												total: suiteTests.length,
-												passed: suiteTests.filter((t) => t.status === "passed").length,
-												failed: suiteTests.filter((t) => t.status === "failed").length,
-												skipped: suiteTests.filter((t) => t.status === "skipped").length,
-											};
-											const suitePassRate =
-												suiteStats.total > 0 ? ((suiteStats.passed / suiteStats.total) * 100).toFixed(1) : 0;
-
-											return `
+												return `
                             <details style="margin-bottom: 20px; border: 1px solid #e5e7eb; border-radius: 8px; background: #f9fafb;">
                                 <summary style="padding: 15px; cursor: pointer; font-weight: 600; font-size: 16px; color: #1a202c; background: white; border-radius: 8px 8px 0 0; user-select: none; list-style: none; display: flex; justify-content: space-between; align-items: center;">
                                     <span>📋 ${suite}</span>
@@ -1527,6 +1595,38 @@ function generateLocalReport() {
                                 </div>
                             </details>
                         `;
+											})
+											.join("");
+									}
+
+									if (singleHub) return renderSuitesSection(groupedByHub[hubNames[0]]);
+
+									const hubLabel = (h) => h.charAt(0).toUpperCase() + h.slice(1);
+									return hubNames
+										.map((hub) => {
+											const suitesMap = groupedByHub[hub];
+											const hubTests = Object.keys(suitesMap).flatMap((s) => suitesMap[s]);
+											const hubStats = {
+												total: hubTests.length,
+												passed: hubTests.filter((t) => t.status === "passed").length,
+												failed: hubTests.filter((t) => t.status === "failed").length,
+												skipped: hubTests.filter((t) => t.status === "skipped").length,
+											};
+											const hubPassRate =
+												hubStats.total > 0 ? ((hubStats.passed / hubStats.total) * 100).toFixed(1) : 0;
+											return `
+                            <details style="margin-bottom: 20px; border: 1px solid ${primaryColor}; border-radius: 8px; background: #fff7ed;">
+                                <summary style="padding: 15px; cursor: pointer; font-weight: 600; font-size: 16px; color: #1a202c; background: linear-gradient(135deg, #ffedd5 0%, #fed7aa 100%); border-radius: 8px 8px 0 0; user-select: none; list-style: none; display: flex; justify-content: space-between; align-items: center;">
+                                    <span>🔀 ${hubLabel(hub)}</span>
+                                    <span style="font-size: 12px; font-weight: 500; color: #6b7280;">
+                                        <span style="color: #10b981; font-weight: 600;">✅ ${hubStats.passed} passed</span>, <span style="color: #ef4444; font-weight: 600;">❌ ${hubStats.failed} failed</span>, <span style="color: #f59e0b; font-weight: 600;">⏭️ ${hubStats.skipped} skipped</span> <span style="color: #1f2937; font-weight: 700; font-size: 13px;">(${hubPassRate}%)</span>
+                                    </span>
+                                </summary>
+                                <div style="padding: 10px;">
+                                    ${renderSuitesSection(suitesMap)}
+                                </div>
+                            </details>
+                        `;
 										})
 										.join("");
 								})()}
@@ -1557,7 +1657,7 @@ function generateLocalReport() {
                 const testDetails = row.querySelector('.test-details');
                 if (!testDetails) return;
                 
-                // Test details container açık olsun
+                // Keep test details container visible
                 testDetails.classList.add('active');
                 
                 // Her <details> elementini kontrol et
@@ -1576,7 +1676,7 @@ function generateLocalReport() {
                             detail.setAttribute('open', '');
                             detail.open = true;
                         } else {
-                            // Diğerleri → closed (but still in DOM)
+                            // Others → closed (but still in DOM)
                             detail.removeAttribute('open');
                             detail.open = false;
                         }
