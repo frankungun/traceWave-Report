@@ -1245,67 +1245,142 @@ function generateHtmlReport(
         }
         /* Sidebar Navigation */
         .sidebar {
-            width: 160px;
-            background: white;
-            border-right: 1px solid #e5e7eb;
+            width: 192px;
+            background: #ffffff;
+            border-right: 1px solid #e2e8f0;
             display: flex;
             flex-direction: column;
-            overflow-y: auto;
+			transition: width 0.2s ease;
         }
+		.sidebar.collapsed {
+			width: 64px;
+		}
+		.sidebar.collapsed .sidebar-header,
+		.sidebar.collapsed .tab-button span:not(.tab-icon),
+		.sidebar.collapsed .sidebar-collapse-text {
+			display: none;
+		}
+		.sidebar.collapsed .tab-button {
+			justify-content: center;
+		}
+		.sidebar-nav {
+			overflow-y: auto;
+		}
+		.sidebar-footer {
+			padding: 10px;
+			border-top: 1px solid #f1f5f9;
+		}
+		.sidebar-collapse-btn {
+			width: 100%;
+			padding: 10px 12px;
+			border: none;
+			border-radius: 10px;
+			background: transparent;
+			cursor: pointer;
+			font-size: 13px;
+			font-weight: 600;
+			color: #6b7280;
+			transition: all 0.2s ease;
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			text-align: left;
+		}
+		.sidebar-collapse-btn:hover {
+			color: #1f2937;
+			background: #f8fafc;
+		}
+		.sidebar.collapsed .sidebar-collapse-btn {
+			justify-content: center;
+		}
+		.sidebar.collapsed .sidebar-collapse-icon {
+			transform: rotate(180deg);
+		}
         .sidebar-header {
-            padding: 15px 10px;
-            border-bottom: 1px solid ${secondaryColor};
-            background: linear-gradient(135deg, ${secondaryColor} 0%, ${secondaryColorDark} 100%);
+            padding: 14px 14px 10px;
+            border-bottom: 1px solid #f1f5f9;
+            background: #ffffff;
         }
         .sidebar-header h3 {
             font-size: 11px;
-            font-weight: 600;
-            color: #ffffff;
+            font-weight: 700;
+            color: #94a3b8;
             text-transform: uppercase;
             letter-spacing: 0.8px;
             margin: 0;
         }
         .sidebar-nav {
             flex: 1;
-            padding: 8px 0;
+            padding: 10px;
         }
         .tab-button {
             width: 100%;
             padding: 10px 12px;
+            margin-bottom: 4px;
             border: none;
+            border-radius: 10px;
             background: transparent;
             cursor: pointer;
-            font-size: 12px;
-            font-weight: 500;
+            font-size: 13px;
+            font-weight: 600;
             color: #6b7280;
-            transition: all 0.2s;
+            transition: all 0.2s ease;
             display: flex;
             align-items: center;
-            gap: 8px;
+            gap: 12px;
             text-align: left;
-            border-left: 3px solid transparent;
         }
         .tab-button:hover {
-            color: #374151;
-            background: #f9fafb;
+            color: #1f2937;
+            background: #f8fafc;
         }
         .tab-button.active {
-            color: ${primaryColor};
-            background: #eff6ff;
-            border-left-color: ${primaryColor};
+            color: #4f46e5;
+            background: rgba(79, 70, 229, 0.1);
             font-weight: 600;
         }
         .tab-icon {
-            font-size: 16px;
-            width: 20px;
+            width: 32px;
+            height: 32px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+            background: #f1f5f9;
+            color: #475569;
+            font-size: 15px;
             text-align: center;
             flex-shrink: 0;
         }
-        .tab-button span:not(.tab-icon):not(.badge) {
-            font-size: 12px;
+        .tab-button.active .tab-icon {
+            background: rgba(79, 70, 229, 0.16);
+            color: #4f46e5;
+        }
+        .tab-button span:not(.tab-icon):not(.badge):not(.tab-badge) {
+            font-size: 13px;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+        }
+        .sidebar-nav .badge,
+        .sidebar-nav .tab-badge {
+            margin-left: auto;
+            min-width: 22px;
+            height: 22px;
+            padding: 0 7px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: 700;
+            background: #e2e8f0;
+            color: #64748b;
+        }
+        .tab-button.active .badge,
+        .tab-button.active .tab-badge {
+            background: rgba(79, 70, 229, 0.16);
+            color: #4f46e5;
         }
         .content-area {
             flex: 1;
@@ -1353,7 +1428,7 @@ function generateHtmlReport(
     <div class="container">
         <div class="main-content">
             <!-- Sidebar Navigation -->
-            <div class="sidebar">
+            <div class="sidebar" id="sidebar">
                 <div class="sidebar-header">
                     <h3>Navigation</h3>
                 </div>
@@ -1419,6 +1494,12 @@ function generateHtmlReport(
                         <span class="tab-icon">🧪</span>
                         <span>All Tests</span>
                         <span class="tab-badge success" style="margin-left: auto;">${logs.length}</span>
+                    </button>
+                </div>
+                <div class="sidebar-footer">
+                    <button class="sidebar-collapse-btn" onclick="toggleSidebar()" title="Collapse">
+                        <span class="tab-icon sidebar-collapse-icon">«</span>
+                        <span class="sidebar-collapse-text">Collapse</span>
                     </button>
                 </div>
             </div>
@@ -2256,6 +2337,22 @@ function generateHtmlReport(
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     
     <script>
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            if (!sidebar) return;
+            sidebar.classList.toggle('collapsed');
+            try {
+                localStorage.setItem('tracewave-sidebar-collapsed', sidebar.classList.contains('collapsed') ? '1' : '0');
+            } catch (e) {}
+        }
+        (function initSidebar() {
+            try {
+                if (localStorage.getItem('tracewave-sidebar-collapsed') === '1') {
+                    const sidebar = document.getElementById('sidebar');
+                    if (sidebar) sidebar.classList.add('collapsed');
+                }
+            } catch (e) {}
+        })();
         // Prepare data for charts
         const historyData = ${JSON.stringify(
 					history.map((run) => {
@@ -2772,14 +2869,27 @@ function main() {
 	// Generate AI Insights
 	const aiInsights = generateAPIInsights(stats, history, logs);
 
+    // Build display/persisted history including current run so report tabs are not one-run behind.
+    const timestamp = new Date().toISOString();
+    const maxHistory = CONFIG.history.maxAPIReportHistory;
+    const retentionDays = CONFIG.history.retentionDays;
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - retentionDays);
+
+    const filteredHistory = [...history, { timestamp, logs, stats }]
+        .filter((run) => {
+            const runDate = new Date(run.timestamp);
+            return runDate >= cutoffDate;
+        })
+        .slice(-maxHistory);
+
 	// Generate HTML
-	const timestamp = new Date().toISOString();
 	let html = generateHtmlReport(
 		logs,
 		stats,
 		comparisons,
 		timestamp,
-		history,
+        filteredHistory,
 		degradedApis,
 		groupedFailedApis,
 		groupedSlowApis,
@@ -2813,26 +2923,6 @@ function main() {
 		console.error("❌ Failed to write API report:", error.message);
 		process.exit(1);
 	}
-
-	// Update history
-	history.push({
-		timestamp,
-		logs,
-		stats,
-	});
-
-	// Keep only last N runs or within retention days (configurable)
-	const maxHistory = CONFIG.history.maxAPIReportHistory;
-	const retentionDays = CONFIG.history.retentionDays;
-	const cutoffDate = new Date();
-	cutoffDate.setDate(cutoffDate.getDate() - retentionDays);
-
-	const filteredHistory = history
-		.filter((run) => {
-			const runDate = new Date(run.timestamp);
-			return runDate >= cutoffDate;
-		})
-		.slice(-maxHistory);
 
 	saveHistory(filteredHistory);
 }

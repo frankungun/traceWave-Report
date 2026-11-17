@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>traceWave Report Configuration Manager</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 480'%3E%3Cellipse cx='80' cy='60' rx='55' ry='45' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='60' rx='50' ry='50' fill='%23e9b00f'/%3E%3Cellipse cx='135' cy='160' rx='45' ry='35' fill='%23e9b00f'/%3E%3Cellipse cx='243' cy='160' rx='40' ry='30' fill='%23e9b00f'/%3E%3Cellipse cx='353' cy='160' rx='40' ry='30' fill='%23e9b00f'/%3E%3Cellipse cx='570' cy='160' rx='50' ry='35' fill='%23e9b00f'/%3E%3Cellipse cx='260' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='365' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='445' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='535' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='195' cy='280' rx='30' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='273' cy='280' rx='25' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='355' cy='280' rx='25' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='505' cy='280' rx='30' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='215' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='285' cy='310' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='420' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='485' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='230' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='415' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='365' rx='18' ry='12' fill='%23e9b00f'/%3E%3C/svg%3E">
+    <link id="appFavicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 480'%3E%3Cellipse cx='80' cy='60' rx='55' ry='45' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='60' rx='50' ry='50' fill='%23e9b00f'/%3E%3Cellipse cx='135' cy='160' rx='45' ry='35' fill='%23e9b00f'/%3E%3Cellipse cx='243' cy='160' rx='40' ry='30' fill='%23e9b00f'/%3E%3Cellipse cx='353' cy='160' rx='40' ry='30' fill='%23e9b00f'/%3E%3Cellipse cx='570' cy='160' rx='50' ry='35' fill='%23e9b00f'/%3E%3Cellipse cx='260' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='365' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='445' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='535' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='195' cy='280' rx='30' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='273' cy='280' rx='25' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='355' cy='280' rx='25' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='505' cy='280' rx='30' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='215' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='285' cy='310' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='420' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='485' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='230' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='415' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='365' rx='18' ry='12' fill='%23e9b00f'/%3E%3C/svg%3E">
     <style>
         * {
             margin: 0;
@@ -26,9 +26,9 @@
         }
         
         .header {
-            background: white;
+            background: #0f172a;
             border-radius: 16px;
-            padding: 30px;
+            padding: 20px 30px;
             margin-bottom: 15px;
             box-shadow: 0 20px 60px rgba(0,0,0,0.3);
             display: flex;
@@ -37,9 +37,9 @@
         }
         
         .header-left h1 {
-            color: #1a202c;
-            font-size: 28px;
-            margin-bottom: 8px;
+            color: #f8fafc;
+            font-size: 20px;
+            margin-bottom: 4px;
             display: flex;
             align-items: center;
             gap: 12px;
@@ -50,9 +50,23 @@
             height: 38px;
         }
         
+        .header-logo-badge {
+            width: 34px;
+            height: 34px;
+            flex-shrink: 0;
+            border-radius: 9px;
+            background: linear-gradient(135deg, #4f46e5 0%, #f59e0b 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 16px;
+        }
+
         .header-left p {
-            color: #718096;
-            font-size: 13px;
+            color: #94a3b8;
+            font-size: 12px;
         }
         
         .header-actions {
@@ -564,33 +578,10 @@
         <div class="header">
             <div class="header-left">
                 <h1>
-                    <svg class="header-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480">
-                        <ellipse cx="80" cy="60" rx="55" ry="45" fill="#e9b00f"/>
-                        <ellipse cx="350" cy="60" rx="50" ry="50" fill="#e9b00f"/>
-                        <ellipse cx="135" cy="160" rx="45" ry="35" fill="#e9b00f"/>
-                        <ellipse cx="243" cy="160" rx="40" ry="30" fill="#e9b00f"/>
-                        <ellipse cx="353" cy="160" rx="40" ry="30" fill="#e9b00f"/>
-                        <ellipse cx="570" cy="160" rx="50" ry="35" fill="#e9b00f"/>
-                        <ellipse cx="260" cy="230" rx="35" ry="25" fill="#e9b00f"/>
-                        <ellipse cx="365" cy="230" rx="35" ry="25" fill="#e9b00f"/>
-                        <ellipse cx="445" cy="230" rx="35" ry="25" fill="#e9b00f"/>
-                        <ellipse cx="535" cy="230" rx="35" ry="25" fill="#e9b00f"/>
-                        <ellipse cx="195" cy="280" rx="30" ry="20" fill="#e9b00f"/>
-                        <ellipse cx="273" cy="280" rx="25" ry="20" fill="#e9b00f"/>
-                        <ellipse cx="355" cy="280" rx="25" ry="20" fill="#e9b00f"/>
-                        <ellipse cx="505" cy="280" rx="30" ry="20" fill="#e9b00f"/>
-                        <ellipse cx="215" cy="310" rx="25" ry="18" fill="#e9b00f"/>
-                        <ellipse cx="285" cy="310" rx="20" ry="15" fill="#e9b00f"/>
-                        <ellipse cx="420" cy="310" rx="25" ry="18" fill="#e9b00f"/>
-                        <ellipse cx="485" cy="310" rx="25" ry="18" fill="#e9b00f"/>
-                        <ellipse cx="230" cy="340" rx="20" ry="15" fill="#e9b00f"/>
-                        <ellipse cx="350" cy="340" rx="20" ry="15" fill="#e9b00f"/>
-                        <ellipse cx="415" cy="340" rx="20" ry="15" fill="#e9b00f"/>
-                        <ellipse cx="350" cy="365" rx="18" ry="12" fill="#e9b00f"/>
-                    </svg>
-                    Report Configuration Manager
+                    <span class="header-logo-badge header-logo">C</span>
+                    <span id="appHeaderTitle">Report Configuration Manager</span>
                 </h1>
-                <p>Configure and manage all traceWave test reports from one place</p>
+                <p id="appHeaderSubtitle">Configure and manage all traceWave test reports from one place</p>
             </div>
             <div class="header-actions">
                 <button class="btn btn-outline" onclick="loadCurrentConfig()">📋 Load Current Config</button>
@@ -974,17 +965,17 @@
                                     <div class="color-preview" id="primaryColorPreview" onclick="document.getElementById('primaryColorPicker').click()"></div>
                                     <input type="color" id="primaryColorPicker" onchange="document.getElementById('primaryColor').value = this.value; updateColorPreview('primary'); generateCommands()">
                                 </div>
-                                <div class="help-text">Main theme color (used in Full UI Report)</div>
+                                <div class="help-text">Main theme color (used in Full UI Report and Unified Report tabs)</div>
                             </div>
                             
                             <div class="form-group">
-                                <label for="secondaryColor">Secondary Color (Local Report & traceWave_Report)</label>
+                                <label for="secondaryColor">Secondary Color (Local Report, traceWave_Report & Unified Report)</label>
                                 <div class="color-input-group">
                                     <input type="text" id="secondaryColor" placeholder="#f59e0b" oninput="updateColorPreview('secondary'); generateCommands()">
                                     <div class="color-preview" id="secondaryColorPreview" onclick="document.getElementById('secondaryColorPicker').click()"></div>
                                     <input type="color" id="secondaryColorPicker" onchange="document.getElementById('secondaryColor').value = this.value; updateColorPreview('secondary'); generateCommands()">
                                 </div>
-                                <div class="help-text">🔧 <strong>Local Report</strong> and <strong>traceWave_Report</strong> use this color as their primary theme color</div>
+                                <div class="help-text">🔧 <strong>Local Report</strong>, <strong>traceWave_Report</strong>, and <strong>Unified Report gradients/transitions</strong> use this color</div>
                             </div>
                             
                             <div class="form-group">
@@ -2314,6 +2305,83 @@
             }
         }
         
+        const defaultFaviconHref = document.getElementById('appFavicon')?.getAttribute('href') || '';
+        const defaultFaviconType = document.getElementById('appFavicon')?.getAttribute('type') || 'image/svg+xml';
+        const defaultHeaderLogoSvg = document.querySelector('.header-logo')?.outerHTML || '';
+        const projectDefaultLogoUrl = window.PRELOADED_BRANDING_LOGO_URL || '';
+        if (projectDefaultLogoUrl) {
+            DEFAULT_CONFIG.branding.logoUrl = projectDefaultLogoUrl;
+        }
+
+        function guessFaviconType(logoUrl) {
+            if (!logoUrl) return defaultFaviconType;
+            if (logoUrl.startsWith('data:image/')) {
+                const dataPrefix = logoUrl.split(';')[0];
+                return dataPrefix.replace('data:', '') || defaultFaviconType;
+            }
+            const lower = logoUrl.toLowerCase();
+            if (lower.endsWith('.png')) return 'image/png';
+            if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+            if (lower.endsWith('.webp')) return 'image/webp';
+            if (lower.endsWith('.gif')) return 'image/gif';
+            if (lower.endsWith('.svg')) return 'image/svg+xml';
+            return defaultFaviconType;
+        }
+
+        function applyBrandingToHeader(config) {
+            const branding = config?.branding || {};
+            const general = config?.general || {};
+            const organization = general.organization || 'traceWave';
+            const logoUrl = branding.logoUrl || '';
+            const logoSource = window.PRELOADED_BRANDING_LOGO_URL || logoUrl;
+            const faviconSource = window.PRELOADED_FAVICON_URL || logoUrl;
+            const faviconType = window.PRELOADED_FAVICON_TYPE || guessFaviconType(faviconSource);
+
+            const titleEl = document.getElementById('appHeaderTitle');
+            const subtitleEl = document.getElementById('appHeaderSubtitle');
+            if (titleEl) titleEl.textContent = 'Report Configuration Manager';
+            if (subtitleEl) subtitleEl.textContent = `Configure and manage all ${organization} test reports from one place`;
+            document.title = `${organization} Report Configuration Manager`;
+
+            const faviconEl = document.getElementById('appFavicon');
+            if (faviconEl) {
+                if (faviconSource) {
+                    const isDataUrl = String(faviconSource).startsWith('data:');
+                    const stamp = Date.now();
+                    const hrefWithStamp = isDataUrl
+                        ? faviconSource
+                        : `${faviconSource}${faviconSource.includes('?') ? '&' : '?'}v=${stamp}`;
+                    faviconEl.setAttribute('href', hrefWithStamp);
+                    faviconEl.setAttribute('type', faviconType);
+                } else {
+                    faviconEl.setAttribute('href', defaultFaviconHref);
+                    faviconEl.setAttribute('type', defaultFaviconType);
+                }
+            }
+
+            const currentLogoEl = document.querySelector('.header-logo');
+            if (!currentLogoEl) return;
+
+            if (logoSource) {
+                if (currentLogoEl.tagName.toLowerCase() === 'img') {
+                    currentLogoEl.setAttribute('src', logoSource);
+                } else {
+                    const logoImg = document.createElement('img');
+                    logoImg.className = 'header-logo';
+                    logoImg.alt = `${organization} logo`;
+                    logoImg.src = logoSource;
+                    currentLogoEl.replaceWith(logoImg);
+                }
+            } else if (currentLogoEl.tagName.toLowerCase() !== 'svg' && defaultHeaderLogoSvg) {
+                const wrapper = document.createElement('div');
+                wrapper.innerHTML = defaultHeaderLogoSvg;
+                const fallbackSvg = wrapper.firstElementChild;
+                if (fallbackSvg) {
+                    currentLogoEl.replaceWith(fallbackSvg);
+                }
+            }
+        }
+
         function loadConfigIntoForm(config) {
             // Merge with defaults to ensure all keys exist
             const mergedConfig = {
@@ -2436,6 +2504,7 @@
             updateColorPreview('primary');
             updateColorPreview('secondary');
             generateCommands();
+            applyBrandingToHeader(mergedConfig);
         }
         
         function getCurrentFormConfig() {
@@ -2695,6 +2764,9 @@
             // Save to localStorage
             localStorage.setItem('reportConfig', JSON.stringify(currentConfig));
             
+            // Keep header logo/title/favicon in sync with current form values.
+            applyBrandingToHeader(currentConfig);
+            
             // Check if there are history-related changes
             const hasHistoryChanges = commands.some(cmd => cmd.includes('history.'));
             const historyButton = document.getElementById('historyChangesButton');
@@ -2806,17 +2878,26 @@
                 copyBtn.style.display = 'none';
                 saveBtn.style.display = 'none';
             } else {
-                const commandsHTML = commands.map((cmd, index) => 
-                    `<div class="command-line" onclick="copyCommand('${cmd.replace(/'/g, "\\'")}', ${index})" title="Click to copy">${cmd}</div>`
-                ).join('');
+                const escapedCommands = commands.map((cmd) =>
+                    cmd.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                );
+                const commandsHTML = escapedCommands
+                    .map((cmd, index) => `<div class="command-line" onclick="copyCommandByIndex(${index})" title="Click to copy">${cmd}</div>`)
+                    .join('');
                 
-                outputDiv.innerHTML = `<pre>${commandsHTML}\n\nnpm run reports:all</pre>`;
+                outputDiv.innerHTML = `${commandsHTML}<div class="command-line" onclick="copyToClipboard('npm run reports:all')" title="Click to copy">npm run reports:all</div>`;
                 copyBtn.style.display = 'block';
                 saveBtn.style.display = 'block';
             }
+
+            window.__latestGeneratedCommands = [...commands, 'npm run reports:all'];
         }
         
-        function copyCommand(command, index) {
+        function copyCommandByIndex(index) {
+            const commands = window.__latestGeneratedCommands || [];
+            const command = commands[index] || '';
+            if (!command) return;
+
             navigator.clipboard.writeText(command).then(() => {
                 const commandLine = document.querySelectorAll('.command-line')[index];
                 const originalBg = commandLine.style.background;
@@ -2828,8 +2909,8 @@
         }
         
         function copyAllCommands() {
-            const outputDiv = document.getElementById('commandsOutput');
-            const text = outputDiv.innerText;
+            const commands = window.__latestGeneratedCommands || [];
+            const text = commands.join('\n');
             
             navigator.clipboard.writeText(text).then(() => {
                 const btn = document.getElementById('copyAllBtn');
@@ -2999,6 +3080,7 @@
         
         function resetToDefaults() {
             if (confirm('Are you sure you want to reset all settings to defaults?')) {
+                localStorage.removeItem('reportConfig');
                 loadConfigIntoForm(DEFAULT_CONFIG);
                 alert('✅ Reset to default values. Generate commands to apply.');
             }

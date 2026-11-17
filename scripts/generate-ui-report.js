@@ -8,6 +8,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { execFileSync } = require("child_process");
 const { generateAdvancedAIInsights } = require("./advanced-ai-insights");
 const { loadConfig } = require("./reportConfig");
 const { processHtmlForReport } = require("./utils/emojiNormalizer");
@@ -410,8 +411,83 @@ function cleanErrorMessage(errorMessage) {
 	return cleaned;
 }
 
-// Helper function to parse Playwright trace file (OPTIMIZED - only important steps)
-// Trace parsing functions removed - using direct download + Playwright's viewer instead
+// Helper function to parse Playwright trace file and extract meaningful Playwright actions.
+const traceStepsCache = new Map();
+
+function resolveExistingPath(filePath) {
+	if (!filePath) return null;
+	if (fs.existsSync(filePath)) return filePath;
+
+	const relativePath = path.join(process.cwd(), filePath);
+	if (fs.existsSync(relativePath)) return relativePath;
+
+	const absolutePath = path.isAbsolute(filePath) ? filePath : path.resolve(process.cwd(), filePath);
+	if (fs.existsSync(absolutePath)) return absolutePath;
+
+	return null;
+}
+
+function extractTraceStepsFromAttachment(traceAttachment) {
+	const tracePath = resolveExistingPath(traceAttachment?.path);
+	if (!tracePath) return [];
+	if (traceStepsCache.has(tracePath)) return traceStepsCache.get(tracePath);
+
+	let traceContent = "";
+	try {
+		traceContent = execFileSync("unzip", ["-p", tracePath, "test.trace"], {
+			encoding: "utf-8",
+			maxBuffer: 25 * 1024 * 1024,
+			stdio: ["ignore", "pipe", "ignore"],
+		});
+	} catch {
+		traceStepsCache.set(tracePath, []);
+		return [];
+	}
+
+	const interestingAction =
+		/Navigate|Click|Fill|Type|Press|Wait|Select|Hover|Check|Uncheck|locator|Expect|toBe|toHave|Create|Launch|Close|Reload|Go back/i;
+	const actionStart = new Map();
+	const extracted = [];
+
+	for (const line of traceContent.split("\n")) {
+		if (!line.trim()) continue;
+		let event;
+		try {
+			event = JSON.parse(line);
+		} catch {
+			continue;
+		}
+
+		if (event.type === "before" && (event.method === "pw:api" || event.method === "expect")) {
+			actionStart.set(event.callId, event);
+			continue;
+		}
+
+		if (event.type === "after" && actionStart.has(event.callId)) {
+			const start = actionStart.get(event.callId);
+			actionStart.delete(event.callId);
+
+			const name = start?.title || "";
+			if (!interestingAction.test(name)) continue;
+
+			const duration =
+				typeof start?.startTime === "number" && typeof event?.endTime === "number"
+					? Math.max(0, event.endTime - start.startTime)
+					: undefined;
+
+			extracted.push({
+				name,
+				status: "passed",
+				duration,
+				category: "pw:api",
+			});
+		}
+	}
+
+	const limited = extracted.slice(0, 200);
+	traceStepsCache.set(tracePath, limited);
+	return limited;
+}
 
 // Configuration
 const RESULTS_FILE = "reports/playwright-report/results.json";
@@ -470,16 +546,270 @@ function readHistory() {
 
 // Read API logs
 function readApiLogs() {
-	const apiLogsPath = path.join(__dirname, "../src/resources/api-logs.json");
+	const candidatePaths = [
+		path.join(process.cwd(), "src", "resources", "api-logs.json"),
+		path.join(__dirname, "../src/resources/api-logs.json"),
+	];
 	try {
-		if (fs.existsSync(apiLogsPath)) {
-			const data = fs.readFileSync(apiLogsPath, "utf-8");
-			return JSON.parse(data);
+		for (const apiLogsPath of candidatePaths) {
+			if (fs.existsSync(apiLogsPath)) {
+				const data = fs.readFileSync(apiLogsPath, "utf-8");
+				const parsed = JSON.parse(data);
+				if (Array.isArray(parsed)) {
+					return parsed;
+				}
+			}
 		}
 	} catch (error) {
 		// No API logs found
 	}
 	return [];
+}
+
+function readSecurityLogs() {
+	const candidatePaths = [
+		path.join(process.cwd(), "src", "resources", "security-logs.json"),
+		path.join(__dirname, "../src/resources/security-logs.json"),
+	];
+	try {
+		for (const securityLogsPath of candidatePaths) {
+			if (fs.existsSync(securityLogsPath)) {
+				const data = fs.readFileSync(securityLogsPath, "utf-8");
+				const parsed = JSON.parse(data);
+				if (Array.isArray(parsed)) {
+					return parsed;
+				}
+			}
+		}
+	} catch {
+		// No security logs found
+	}
+	return [];
+}
+function normalizeTestIdentity(value) {
+	if (!value) return "";
+	return String(value)
+		.toLowerCase()
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function compactTestIdentity(value) {
+	if (!value) return "";
+	return String(value)
+		.toLowerCase()
+		.replace(/\s+/g, "")
+		.trim();
+}
+
+function findMatchingApiLog(apiLogs, test) {
+	if (!Array.isArray(apiLogs) || !test) return null;
+
+	const testNameNormalized = normalizeTestIdentity(test.name);
+	const testNameCompact = compactTestIdentity(test.name);
+	const suiteNormalized = normalizeTestIdentity(test.suite || "");
+	const fullTestNormalized = normalizeTestIdentity(
+		test.suite ? `${test.suite} > ${test.name}` : test.name
+	);
+
+	const matches = apiLogs.filter((log) => {
+		const raw = log?.testName || "";
+		if (!raw) return false;
+
+		const logNormalized = normalizeTestIdentity(raw);
+		const logCompact = compactTestIdentity(raw);
+
+		if (logNormalized === testNameNormalized || logNormalized === fullTestNormalized) return true;
+		if (logCompact === testNameCompact) return true;
+		if (testNameNormalized && logNormalized.endsWith(`> ${testNameNormalized}`)) return true;
+		if (testNameNormalized && logNormalized.endsWith(testNameNormalized)) return true;
+		if (testNameCompact && logCompact.endsWith(testNameCompact)) return true;
+
+		return Boolean(
+			suiteNormalized &&
+				testNameNormalized &&
+				logNormalized.includes(suiteNormalized) &&
+				logNormalized.endsWith(testNameNormalized)
+		);
+	});
+
+	if (matches.length === 0) return null;
+
+	matches.sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
+	return matches[0];
+}
+
+function findMatchingSecurityLog(securityLogs, test) {
+	if (!Array.isArray(securityLogs) || !test) return null;
+
+	const testNameNormalized = normalizeTestIdentity(test.name);
+	const testNameCompact = compactTestIdentity(test.name);
+	const suiteNormalized = normalizeTestIdentity(test.suite || "");
+	const fullTestNormalized = normalizeTestIdentity(test.suite ? `${test.suite} > ${test.name}` : test.name);
+
+	const matches = securityLogs.filter((log) => {
+		const raw = log?.testName || "";
+		if (!raw) return false;
+
+		const logNormalized = normalizeTestIdentity(raw);
+		const logCompact = compactTestIdentity(raw);
+
+		if (logNormalized === testNameNormalized || logNormalized === fullTestNormalized) return true;
+		if (logCompact === testNameCompact) return true;
+		if (testNameNormalized && logNormalized.endsWith(`> ${testNameNormalized}`)) return true;
+		if (testNameNormalized && logNormalized.endsWith(testNameNormalized)) return true;
+		if (testNameCompact && logCompact.endsWith(testNameCompact)) return true;
+
+		return Boolean(
+			suiteNormalized &&
+				testNameNormalized &&
+				logNormalized.includes(suiteNormalized) &&
+				logNormalized.endsWith(testNameNormalized)
+		);
+	});
+
+	if (matches.length === 0) return null;
+
+	matches.sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
+	return matches[0];
+}
+
+function escapeHtml(value) {
+	return String(value || "")
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;");
+}
+
+function renderSecurityPanel(securityLog) {
+	if (!securityLog) return "";
+
+	const score = Number(securityLog.score || 0);
+	const grade = securityLog.grade || "n/a";
+	const counts = securityLog.counts || { pass: 0, warn: 0, fail: 0 };
+	const results = Array.isArray(securityLog.results) ? securityLog.results : [];
+	const failed = results.filter((result) => result?.status === "fail").slice(0, 6);
+	const warnings = results.filter((result) => result?.status === "warn").slice(0, 6);
+	const categoryBreakdown = securityLog.categoryBreakdown || {};
+
+	const categoryRows = Object.entries(categoryBreakdown)
+		.filter(([, row]) => Number(row?.total || 0) > 0)
+		.map(([category, row]) => {
+			const total = Number(row.total || 0);
+			const pass = Number(row.pass || 0);
+			const warn = Number(row.warn || 0);
+			const fail = Number(row.fail || 0);
+			return `<div style="font-size: 12px; color: #020617 !important; -webkit-text-fill-color: #020617 !important; font-weight: 700; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">${escapeHtml(category)}: PASS ${pass}/${total} | WARN ${warn}/${total} | FAIL ${fail}/${total}</div>`;
+		})
+		.join("");
+
+	const failedRows =
+		failed.length > 0
+			? failed
+					.map(
+						(result) =>
+							`<div style="font-size: 12px; color: #7f1d1d !important; -webkit-text-fill-color: #7f1d1d !important; font-weight: 700; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">❌ [${escapeHtml(result.severity || "Unknown")}/${escapeHtml(result.category || "Unknown")}] ${escapeHtml(result.name || "Unnamed")}: ${escapeHtml(result.details || "")}</div>`
+					)
+					.join("")
+			: "<div style=\"font-size:12px;color:#14532d !important;-webkit-text-fill-color:#14532d !important;font-weight:700;opacity:1 !important;text-shadow:none !important;\">No failed security checks.</div>";
+
+	const warningRows =
+		warnings.length > 0
+			? warnings
+					.map(
+						(result) =>
+							`<div style="font-size: 12px; color: #78350f !important; -webkit-text-fill-color: #78350f !important; font-weight: 700; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">⚠️ [${escapeHtml(result.severity || "Unknown")}/${escapeHtml(result.category || "Unknown")}] ${escapeHtml(result.name || "Unnamed")}: ${escapeHtml(result.details || "")}</div>`
+					)
+					.join("")
+			: "<div style=\"font-size:12px;color:#14532d !important;-webkit-text-fill-color:#14532d !important;font-weight:700;opacity:1 !important;text-shadow:none !important;\">No security warnings.</div>";
+
+	return `
+<details style="background: #ffffff !important; color-scheme: light !important; forced-color-adjust: none !important; padding: 12px; border-radius: 6px; border: 1px solid #94a3b8 !important; margin-bottom: 6px; opacity: 1 !important;">
+	<summary style="cursor: pointer; font-weight: 800; color: #020617 !important; -webkit-text-fill-color: #020617 !important; font-size: 13px; user-select: none; list-style: none; display: block; writing-mode: horizontal-tb !important; transform: none !important; text-orientation: mixed !important; opacity: 1 !important; text-shadow: none !important;">
+        <span style="display: inline-block; vertical-align: middle; writing-mode: horizontal-tb !important; transform: none !important; color: #020617 !important; -webkit-text-fill-color: #020617 !important; text-shadow: none !important;">🛡️ Security Summary | Score ${score}/100 (${grade}) | PASS ${counts.pass || 0} • WARN ${counts.warn || 0} • FAIL ${counts.fail || 0}</span>
+    </summary>
+	<div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #cbd5e1 !important; opacity: 1 !important;">
+        <div style="margin-bottom: 8px;">${categoryRows || "<div style='font-size:10px;color:#475569;'>No category data.</div>"}</div>
+		<div style="background: #fff7ed !important; border: 1px solid #fdba74 !important; border-radius: 4px; padding: 8px; margin-bottom: 6px; opacity: 1 !important; color-scheme: light !important; forced-color-adjust: none !important;">
+			<div style="font-size: 12px; font-weight: 800; color: #7c2d12 !important; -webkit-text-fill-color: #7c2d12 !important; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">Failed Checks</div>
+            ${failedRows}
+        </div>
+		<div style="background: #fffbeb !important; border: 1px solid #facc15 !important; border-radius: 4px; padding: 8px; opacity: 1 !important; color-scheme: light !important; forced-color-adjust: none !important;">
+			<div style="font-size: 12px; font-weight: 800; color: #78350f !important; -webkit-text-fill-color: #78350f !important; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">Warnings</div>
+            ${warningRows}
+        </div>
+    </div>
+</details>`;
+}
+
+
+function renderThirdPartyApiPanel(apis) {
+	if (!Array.isArray(apis) || apis.length === 0) return "";
+
+	const hostCounts = apis.reduce((acc, api) => {
+		let host = "invalid-url";
+		try {
+			host = new URL(api.url || "").host;
+		} catch {
+			// keep invalid-url
+		}
+		acc[host] = (acc[host] || 0) + 1;
+		return acc;
+	}, {});
+
+	const hostSummary = Object.entries(hostCounts)
+		.sort((a, b) => b[1] - a[1])
+		.map(([host, count]) => `<span style="display:inline-block;padding:2px 6px;margin:0 4px 4px 0;background:#e5e7eb;color:#374151;border-radius:3px;font-size:9px;font-weight:600;">${escapeHtml(host)} (${count})</span>`)
+		.join("");
+
+	const rows = apis
+		.map((api) => {
+			const url = api.url || "";
+			const endpoint = url.split("/").slice(-2).join("/");
+			const status = Number(api.status || 0);
+			const isError = !status || status >= 400;
+
+			let timeStr = "";
+			if (api.timestamp) {
+				const date = new Date(api.timestamp);
+				timeStr = date.toLocaleTimeString("en-US", {
+					hour12: false,
+					hour: "2-digit",
+					minute: "2-digit",
+					second: "2-digit",
+				});
+			}
+
+			return `
+				<div style="padding: 8px 10px; margin-bottom: 6px; background: white; border-left: 3px solid ${isError ? "#f59e0b" : "#9ca3af"}; border-radius: 4px; font-size: 10px;">
+					<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+						<div style="flex: 1; min-width: 0;">
+							<span style="font-weight: 600; color: #4b5563;">${escapeHtml(api.method || "GET")}</span>
+							<span style="color: #6b7280; font-family: monospace; font-size: 9px; margin-left: 6px;">/${escapeHtml(endpoint)}</span>
+						</div>
+						<div style="display: flex; gap: 6px; align-items: center;">
+							${timeStr ? `<span style="color: #9ca3af; font-size: 8px; font-family: monospace;">🕐 ${timeStr}</span>` : ""}
+							<span style="padding: 2px 6px; background: ${isError ? "#fef3c7" : "#e5e7eb"}; color: ${isError ? "#92400e" : "#374151"}; border-radius: 3px; font-weight: 600; font-size: 9px;">${status || "ERR"}</span>
+							<span style="color: #6b7280; font-size: 9px;">${formatDuration(api.duration || 0)}</span>
+						</div>
+					</div>
+					<div style="font-size: 9px; color: #9ca3af; font-family: monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(url)}">${escapeHtml(url)}</div>
+					${api.errorText ? `<div style="font-size: 9px; color: #b45309; margin-top: 4px; font-family: monospace;">${escapeHtml(api.errorText)}</div>` : ""}
+				</div>
+			`;
+		})
+		.join("");
+
+	return `
+	<details style="background: #f9fafb; padding: 12px; border-radius: 6px; border: 1px solid #d1d5db; margin-bottom: 6px;">
+		<summary style="cursor: pointer; font-weight: 600; color: #374151; font-size: 12px; user-select: none; list-style: none; display: block; writing-mode: horizontal-tb !important; transform: none !important; text-orientation: mixed !important;">
+			<span style="display: inline-block; vertical-align: middle; writing-mode: horizontal-tb !important; transform: none !important;">🌐 Third-Party API Calls (${apis.length})</span>
+		</summary>
+		<div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #e5e7eb;">
+			<div style="margin-bottom: 8px;">${hostSummary}</div>
+			<div style="max-height: 400px; overflow-y: auto;">${rows}</div>
+		</div>
+	</details>`;
 }
 
 // Save history
@@ -532,12 +862,17 @@ function extractModule(filePath) {
 // Extract suite/describe from suite string
 function extractSuite(suiteString) {
 	if (!suiteString) return "Other";
-	// Format: "chromium > financeHub\vendorSetup.spec.ts > Vendor Setup @financehub @vendor"
+	// Format: "chromium > path/to/spec.ts > @tag1 @tag2 Suite Name"
 	const parts = suiteString.split(" > ");
 	if (parts.length >= 3) {
-		// Get the describe block name (last part before tags)
-		const suiteName = parts[2].split("@")[0].trim();
-		return suiteName;
+		// Strip tags regardless of whether they appear at the beginning or end.
+		const describeText = parts.slice(2).join(" > ").trim();
+		const suiteName = describeText
+			.replace(/@[\w-]+/g, "")
+			.replace(/\s+/g, " ")
+			.trim();
+
+		return suiteName || describeText || "Other";
 	}
 	return "Other";
 }
@@ -581,8 +916,124 @@ function extractTags(suiteName) {
 	return tagMatches || [];
 }
 
+function parseSecurityTimestamp(value) {
+	if (!value) return 0;
+	const ts = Date.parse(value);
+	return Number.isFinite(ts) ? ts : 0;
+}
+
+function getSecurityCount(log, status) {
+	if (!log) return 0;
+	const normalizedStatus = String(status || "").toLowerCase();
+	if (log.counts && typeof log.counts[normalizedStatus] === "number") {
+		return Number(log.counts[normalizedStatus] || 0);
+	}
+	const results = Array.isArray(log.results) ? log.results : [];
+	return results.filter((result) => String(result?.status || "").toLowerCase() === normalizedStatus).length;
+}
+
+function getSecurityScore(log) {
+	if (!log) return 0;
+	if (Number.isFinite(Number(log.score))) return Number(log.score);
+	const pass = getSecurityCount(log, "pass");
+	const warn = getSecurityCount(log, "warn");
+	const fail = getSecurityCount(log, "fail");
+	const total = pass + warn + fail;
+	if (total === 0) return 0;
+	return Math.round((pass / total) * 100);
+}
+
+function isCriticalSecurityIssue(result) {
+	if (!result) return false;
+	if (String(result.status || "").toLowerCase() !== "fail") return false;
+
+	const severity = String(result.severity || "").toLowerCase();
+	const category = String(result.category || "").toLowerCase();
+	const name = String(result.name || "").toLowerCase();
+
+	if (severity === "critical" || severity === "high") return true;
+	if (["authentication", "authorization", "headers", "network", "console", "runtime"].includes(category)) return true;
+	return /content-security-policy|strict-transport-security|auth|token|secret|password|cookie/i.test(name);
+}
+
+function getCriticalSecurityCount(log) {
+	const results = Array.isArray(log?.results) ? log.results : [];
+	return results.filter((result) => isCriticalSecurityIssue(result)).length;
+}
+
+function shortenSecurityTestName(testName) {
+	if (!testName) return "Unknown test";
+	const parts = String(testName).split(" > ");
+	if (parts.length >= 2) return parts[parts.length - 1];
+	return parts[0];
+}
+
+function escapeForJsSingleQuote(value) {
+	return String(value || "")
+		.replace(/\\/g, "\\\\")
+		.replace(/'/g, "\\'");
+}
+
+function buildSecurityInsightAccordion(summaryClass, summaryTextColor, title, items, emptyText) {
+	if (!Array.isArray(items) || items.length === 0) {
+		return emptyText || "";
+	}
+
+	const itemRows = items
+		.slice(0, 12)
+		.map((item) => {
+			const label = item?.label || "Unknown security finding";
+			const escapedName = item?.testName ? escapeForJsSingleQuote(item.testName) : "";
+			const linkedTest = item?.testName
+				? `<a href=\"#\" onclick=\"window.goToTestInAllTests('${escapedName}'); return false;\" style=\"color:#ffffff;text-decoration:underline;font-weight:700;\">${item.testName}</a>`
+				: "Unknown test";
+			return `<div style=\"margin: 6px 0; padding: 4px 0;\">• ${linkedTest}: <span style=\"color:#e2e8f0;\">${label}</span></div>`;
+		})
+		.join("");
+
+	const extra = items.length > 12 ? `<div style=\"margin-top:6px;color:#cbd5e1;\">• ...and ${items.length - 12} more</div>` : "";
+
+	return `<br><style>.${summaryClass}{cursor:pointer;color:${summaryTextColor};font-weight:600;user-select:none;background:transparent;padding:6px 8px;border-radius:4px;transition:box-shadow 0.2s ease;list-style:none;display:block;}.${summaryClass}:hover{background:transparent !important;box-shadow:0 2px 8px rgba(0,0,0,0.2);}.${summaryClass}::-webkit-details-marker{display:none;}</style><details style=\"margin-top: 8px;\"><summary class=\"${summaryClass}\">${title}</summary><div style=\"margin-top: 8px; padding-left: 10px; border-left: 2px solid rgba(255,255,255,0.3);\">${itemRows}${extra}</div></details>`;
+}
+
+function collectCurrentSecurityLogsForTests(securityLogs, tests) {
+	if (!Array.isArray(securityLogs) || !Array.isArray(tests)) return [];
+	const seen = new Set();
+	const currentLogs = [];
+
+	for (const test of tests) {
+		const matched = findMatchingSecurityLog(securityLogs, test);
+		if (!matched) continue;
+		const key = `${matched.testName || test.name || "unknown"}|${matched.timestamp || "no-ts"}`;
+		if (seen.has(key)) continue;
+		seen.add(key);
+		currentLogs.push({
+			log: matched,
+			testName: test?.name || shortenSecurityTestName(matched.testName),
+			testPathName: matched.testName || "",
+		});
+	}
+
+	return currentLogs;
+}
+
+function findPreviousSecurityLog(securityLogs, currentLog) {
+	if (!Array.isArray(securityLogs) || !currentLog) return null;
+	const currentTs = parseSecurityTimestamp(currentLog.timestamp);
+	const currentName = String(currentLog.testName || "").toLowerCase().trim();
+	if (!currentName || !currentTs) return null;
+
+	return securityLogs
+		.filter((log) => {
+			const logName = String(log?.testName || "").toLowerCase().trim();
+			const logTs = parseSecurityTimestamp(log?.timestamp);
+			return logName === currentName && logTs > 0 && logTs < currentTs;
+		})
+		.sort((a, b) => parseSecurityTimestamp(b.timestamp) - parseSecurityTimestamp(a.timestamp))[0] || null;
+}
+
 // Generate AI Insights (Quality Trend Analysis & Predictive Insights)
-function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurrent = false) {
+function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurrent = false, securityLogs = []) {
 	const insights = [];
 	const current = currentStats.summary;
 
@@ -723,6 +1174,230 @@ function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurr
 				title: "Module Performance",
 				message: `Best: ${bestModule[0]} (${bestRate}%) | Worst: ${worstModule[0]} (${worstRate}%) | Coverage: ${modules.length} module(s) tested`,
 			});
+		}
+	}
+
+	// Security Analysis Metrics
+	if (shouldShow("enableSecurityAnalysis")) {
+		const currentSecurityLogs = collectCurrentSecurityLogsForTests(securityLogs, tests);
+
+		if (currentSecurityLogs.length > 0) {
+			let totalPass = 0;
+			let totalWarn = 0;
+			let totalFail = 0;
+			let totalCriticalFail = 0;
+			const failedChecks = [];
+			const warningChecks = [];
+			const criticalChecks = [];
+
+			currentSecurityLogs.forEach((snapshot) => {
+				const log = snapshot.log;
+				const linkedTestName = snapshot.testName || shortenSecurityTestName(log.testName);
+				totalPass += getSecurityCount(log, "pass");
+				totalWarn += getSecurityCount(log, "warn");
+				totalFail += getSecurityCount(log, "fail");
+				totalCriticalFail += getCriticalSecurityCount(log);
+
+				const failedResults = Array.isArray(log.results)
+					? log.results.filter((result) => String(result?.status || "").toLowerCase() === "fail")
+					: [];
+				const warningResults = Array.isArray(log.results)
+					? log.results.filter((result) => String(result?.status || "").toLowerCase() === "warn")
+					: [];
+
+				failedResults.forEach((result) => {
+					const detail = `[${result.severity || "Unknown"}/${result.category || "Unknown"}] ${result.name || "Unnamed check"} -> ${result.details || "No details"}`;
+					failedChecks.push({ testName: linkedTestName, label: detail });
+					if (isCriticalSecurityIssue(result)) {
+						criticalChecks.push({ testName: linkedTestName, label: detail });
+					}
+				});
+
+				warningResults.forEach((result) => {
+					warningChecks.push({
+						testName: linkedTestName,
+						label: `[${result.severity || "Unknown"}/${result.category || "Unknown"}] ${result.name || "Unnamed check"} -> ${result.details || "No details"}`,
+					});
+				});
+			});
+
+			if (totalFail > 0 || totalWarn > 0) {
+				const findingsAccordion = buildSecurityInsightAccordion(
+					"security-findings-summary",
+					"#fde68a",
+					`📋 Click to view ${failedChecks.length + warningChecks.length} warn/fail finding(s)`,
+					[...failedChecks, ...warningChecks],
+					""
+				);
+				insights.push({
+					type: totalCriticalFail > 0 ? "critical" : "warning",
+					icon: totalCriticalFail > 0 ? "🛡️" : "⚠️",
+					title: "Security Findings (Current Run)",
+					message: `Snapshots: ${currentSecurityLogs.length} | FAIL ${totalFail} | WARN ${totalWarn} | PASS ${totalPass}${totalCriticalFail > 0 ? ` | Critical FAIL ${totalCriticalFail}` : ""}${findingsAccordion}`,
+					isHtml: true,
+				});
+			} else {
+				insights.push({
+					type: "success",
+					icon: "🛡️",
+					title: "Security Findings (Current Run)",
+					message: `All security checks are clean in current snapshots (${currentSecurityLogs.length} snapshot(s), FAIL 0, WARN 0).`,
+				});
+			}
+
+			if (criticalChecks.length > 0) {
+				const criticalAccordion = buildSecurityInsightAccordion(
+					"security-critical-summary",
+					"#fecaca",
+					`📋 Click to view ${criticalChecks.length} critical finding(s)`,
+					criticalChecks,
+					""
+				);
+				insights.push({
+					type: "critical",
+					icon: "🚨",
+					title: "Critical Security Alerts",
+					message: `${criticalChecks.length} critical fail finding(s) detected.${criticalAccordion}`,
+					isHtml: true,
+				});
+			} else if (failedChecks.length > 0) {
+				const failedAccordion = buildSecurityInsightAccordion(
+					"security-failed-summary",
+					"#fde68a",
+					`📋 Click to view ${failedChecks.length} failed check(s)`,
+					failedChecks,
+					""
+				);
+				insights.push({
+					type: "warning",
+					icon: "🧪",
+					title: "Failed Security Checks",
+					message: `${failedChecks.length} failed security check(s) detected.${failedAccordion}`,
+					isHtml: true,
+				});
+			}
+
+			const improvements = [];
+			const regressions = [];
+			const resolvedChecks = [];
+			const newFailChecks = [];
+			let comparedSnapshots = 0;
+
+			currentSecurityLogs.forEach((snapshot) => {
+				const log = snapshot.log;
+				const linkedTestName = snapshot.testName || shortenSecurityTestName(log.testName);
+				const previousLog = findPreviousSecurityLog(securityLogs, log);
+				if (!previousLog) return;
+
+				comparedSnapshots++;
+				const currentFail = getSecurityCount(log, "fail");
+				const previousFail = getSecurityCount(previousLog, "fail");
+				const currentCritical = getCriticalSecurityCount(log);
+				const previousCritical = getCriticalSecurityCount(previousLog);
+				const currentScore = getSecurityScore(log);
+				const previousScore = getSecurityScore(previousLog);
+				const name = shortenSecurityTestName(log.testName);
+
+				const failDelta = currentFail - previousFail;
+				const criticalDelta = currentCritical - previousCritical;
+				const scoreDelta = currentScore - previousScore;
+
+				if (failDelta < 0 || criticalDelta < 0 || scoreDelta >= 5) {
+					improvements.push(
+						`${name}: FAIL ${previousFail}→${currentFail}, Critical ${previousCritical}→${currentCritical}, Score ${previousScore}→${currentScore}`
+					);
+				}
+
+				if (failDelta > 0 || criticalDelta > 0 || scoreDelta <= -5) {
+					regressions.push(
+						`${name}: FAIL ${previousFail}→${currentFail}, Critical ${previousCritical}→${currentCritical}, Score ${previousScore}→${currentScore}`
+					);
+				}
+
+				const prevFailedByKey = new Map();
+				const currentFailedByKey = new Map();
+				const prevFailedResults = Array.isArray(previousLog.results)
+					? previousLog.results.filter((result) => String(result?.status || "").toLowerCase() === "fail")
+					: [];
+				const currentFailedResults = Array.isArray(log.results)
+					? log.results.filter((result) => String(result?.status || "").toLowerCase() === "fail")
+					: [];
+
+				prevFailedResults.forEach((result) => {
+					const key = `${result.category || "Unknown"}|${result.name || "Unnamed check"}`;
+					prevFailedByKey.set(key, result);
+				});
+				currentFailedResults.forEach((result) => {
+					const key = `${result.category || "Unknown"}|${result.name || "Unnamed check"}`;
+					currentFailedByKey.set(key, result);
+				});
+
+				for (const [key, result] of prevFailedByKey.entries()) {
+					if (!currentFailedByKey.has(key)) {
+						resolvedChecks.push({
+							testName: linkedTestName,
+							label: `[${result.severity || "Unknown"}/${result.category || "Unknown"}] ${result.name || "Unnamed check"}`,
+						});
+					}
+				}
+
+				for (const [key, result] of currentFailedByKey.entries()) {
+					if (!prevFailedByKey.has(key)) {
+						newFailChecks.push({
+							testName: linkedTestName,
+							label: `[${result.severity || "Unknown"}/${result.category || "Unknown"}] ${result.name || "Unnamed check"}`,
+						});
+					}
+				}
+			});
+
+			if (comparedSnapshots > 0 && improvements.length > 0) {
+				const improvementsAccordion = buildSecurityInsightAccordion(
+					"security-improvement-summary",
+					"#bbf7d0",
+					`📋 Click to view improved snapshot(s)`,
+					improvements.map((line) => ({ testName: line.split(":")[0] || "Unknown test", label: line })),
+					""
+				);
+				const resolvedAccordion = buildSecurityInsightAccordion(
+					"security-resolved-summary",
+					"#bbf7d0",
+					`✅ Click to view ${resolvedChecks.length} fail→pass resolution(s)`,
+					resolvedChecks,
+					""
+				);
+				insights.push({
+					type: "success",
+					icon: "📉",
+					title: "Security Improvements",
+					message: `${improvements.length}/${comparedSnapshots} snapshot(s) improved vs previous run.${improvementsAccordion}${resolvedChecks.length > 0 ? resolvedAccordion : ""}`,
+					isHtml: true,
+				});
+			}
+
+			if (comparedSnapshots > 0 && regressions.length > 0) {
+				const regressionsAccordion = buildSecurityInsightAccordion(
+					"security-regression-summary",
+					"#fecaca",
+					`📋 Click to view regressed snapshot(s)`,
+					regressions.map((line) => ({ testName: line.split(":")[0] || "Unknown test", label: line })),
+					""
+				);
+				const newFailsAccordion = buildSecurityInsightAccordion(
+					"security-new-fail-summary",
+					"#fecaca",
+					`🚨 Click to view ${newFailChecks.length} new fail check(s)`,
+					newFailChecks,
+					""
+				);
+				insights.push({
+					type: "critical",
+					icon: "📈",
+					title: "Security Regression Warning",
+					message: `${regressions.length}/${comparedSnapshots} snapshot(s) regressed vs previous run.${regressionsAccordion}${newFailChecks.length > 0 ? newFailsAccordion : ""}`,
+					isHtml: true,
+				});
+			}
 		}
 	}
 
@@ -1665,7 +2340,7 @@ function groupTestsByModule(tests) {
 }
 
 // Generate HTML report
-function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestData = {}) {
+function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLogs = [], customTestData = {}) {
 	const { summary, moduleStats, suiteStats, tagStats, browserStats, tests } = stats;
 	const groupedTests = groupTestsByModule(tests);
 
@@ -1737,7 +2412,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 
 	// Generate AI Insights
 	// NOTE: history here is historyWithCurrent (includes current run), so we need to tell generateAIInsights to exclude it
-	const aiInsights = generateAIInsights(stats, history, tests, true);
+	const aiInsights = generateAIInsights(stats, history, tests, true, securityLogs);
 
 	// Get branding colors from config
 	const primaryColor = CONFIG.branding?.primaryColor || "#667eea";
@@ -1889,70 +2564,143 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
         
         /* Sidebar Navigation */
         .sidebar {
-            width: 160px;
-            background: white;
-            border-right: 1px solid #e5e7eb;
+			width: 192px;
+			background: #ffffff;
+			border-right: 1px solid #e2e8f0;
             display: flex;
             flex-direction: column;
-            overflow-y: auto;
+			transition: width 0.2s ease;
         }
+		.sidebar.collapsed {
+			width: 64px;
+		}
+		.sidebar.collapsed .sidebar-header,
+		.sidebar.collapsed .tab-button span:not(.tab-icon),
+		.sidebar.collapsed .sidebar-collapse-text {
+			display: none;
+		}
+		.sidebar.collapsed .tab-button {
+			justify-content: center;
+		}
+		.sidebar-nav {
+			overflow-y: auto;
+		}
+		.sidebar-footer {
+			padding: 10px;
+			border-top: 1px solid #f1f5f9;
+		}
+		.sidebar-collapse-btn {
+			width: 100%;
+			padding: 10px 12px;
+			border: none;
+			border-radius: 10px;
+			background: transparent;
+			cursor: pointer;
+			font-size: 13px;
+			font-weight: 600;
+			color: #6b7280;
+			transition: all 0.2s ease;
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			text-align: left;
+		}
+		.sidebar-collapse-btn:hover {
+			color: #1f2937;
+			background: #f8fafc;
+		}
+		.sidebar.collapsed .sidebar-collapse-btn {
+			justify-content: center;
+		}
+		.sidebar.collapsed .sidebar-collapse-icon {
+			transform: rotate(180deg);
+		}
         .sidebar-header {
-            padding: 15px 10px;
-            border-bottom: 1px solid ${secondaryColor};
-            background: linear-gradient(135deg, ${secondaryColor} 0%, ${secondaryColorDark} 100%);
+			padding: 14px 14px 10px;
+			border-bottom: 1px solid #f1f5f9;
+			background: #ffffff;
             display: flex;
             align-items: center;
         }
         .sidebar-header h3 {
-            font-size: 11px;
-            font-weight: 600;
-            color: #ffffff;
+			font-size: 11px;
+            font-weight: 700;
+			color: #94a3b8;
             margin: 0;
             text-transform: uppercase;
             letter-spacing: 0.8px;
         }
         .sidebar-nav {
             flex: 1;
-            padding: 8px 0;
+			padding: 10px;
         }
         .tab-button {
             width: 100%;
-            padding: 10px 12px;
+			padding: 10px 12px;
+			margin-bottom: 4px;
             border: none;
+			border-radius: 10px;
             background: transparent;
             cursor: pointer;
-            font-size: 12px;
-            font-weight: 500;
+			font-size: 13px;
+			font-weight: 600;
             color: #6b7280;
-            transition: all 0.2s;
+			transition: all 0.2s ease;
             display: flex;
             align-items: center;
-            gap: 8px;
+			gap: 12px;
             text-align: left;
-            border-left: 3px solid transparent;
         }
         .tab-button:hover {
-            color: #374151;
-            background: #f9fafb;
+			color: #1f2937;
+			background: #f8fafc;
         }
         .tab-button.active {
-            color: ${primaryColor};
-            background: #eff6ff;
-            border-left-color: ${primaryColor};
+            color: #4f46e5;
+			background: rgba(79, 70, 229, 0.1);
             font-weight: 600;
         }
         .tab-icon {
-            font-size: 16px;
-            width: 20px;
+			width: 32px;
+			height: 32px;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			border-radius: 8px;
+			background: #f1f5f9;
+			color: #475569;
+			font-size: 15px;
             text-align: center;
             flex-shrink: 0;
         }
-        .tab-button span:not(.tab-icon):not(.badge) {
-            font-size: 12px;
+		.tab-button.active .tab-icon {
+			background: rgba(79, 70, 229, 0.16);
+			color: #4f46e5;
+		}
+		.tab-button span:not(.tab-icon):not(.badge) {
+			font-size: 13px;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
+		.sidebar-nav .badge {
+			margin-left: auto;
+			min-width: 22px;
+			height: 22px;
+			padding: 0 7px;
+			border-radius: 999px;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			font-size: 11px;
+			font-weight: 700;
+			background: #e2e8f0;
+			color: #64748b;
+		}
+		.tab-button.active .badge {
+			background: rgba(79, 70, 229, 0.16);
+			color: #4f46e5;
+		}
         .content-area {
             flex: 1;
             overflow-y: auto;
@@ -2153,11 +2901,12 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
     <div class="container">
         <div class="main-content">
             <!-- Sidebar Navigation -->
-            <div class="sidebar">
+            <div class="sidebar" id="sidebar">
                 <div class="sidebar-header">
                     <h3>Navigation</h3>
                 </div>
                 <div class="sidebar-nav">
+
                     <button class="tab-button ${defaultTab === "overview" ? "active" : ""}" data-tab="overview">
                         <span class="tab-icon">📊</span>
                         <span>Overview</span>
@@ -2209,6 +2958,12 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
                     </button>`
 													: ""
 											}
+                </div>
+                <div class="sidebar-footer">
+                    <button class="sidebar-collapse-btn" onclick="toggleSidebar()" title="Collapse">
+                        <span class="tab-icon sidebar-collapse-icon">«</span>
+                        <span class="sidebar-collapse-text">Collapse</span>
+                    </button>
                 </div>
             </div>
             
@@ -2547,6 +3302,11 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 
 																		allTestSteps.forEach((step) => {
 																			const trimmed = step.trim();
+																			const lowerTrimmed = trimmed.toLowerCase();
+
+																			if (/^API (Passed|Failed|Summary)\b/i.test(trimmed)) {
+																				return;
+																			}
 																			// Playwright actions: Navigate, Click, Type, Wait, Scroll, Select, etc.
 																			if (
 																				trimmed.match(
@@ -2554,6 +3314,8 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 																				)
 																			) {
 																				testPlaywrightActions.push(step);
+																			} else if (lowerTrimmed.includes("api ") && lowerTrimmed.includes("|")) {
+																				return;
 																			} else {
 																				// Everything else: API, Database, Environment, Success/Error, etc.
 																				testApplicationLogs.push(step);
@@ -2576,6 +3338,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 																					dataUrl: getScreenshotDataUrl(screenshotAttachment.path), // Use original for reading
 																				}
 																			: null;
+																		const traceAttachment = test.attachments?.find((a) => a.name === "trace");
 
 																		// Get video path (only for failed tests, not retries)
 																		const customDataForAllTests = Object.values(customTestData).find(
@@ -2629,7 +3392,10 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 																		const customData = Object.values(customTestData).find(
 																			(data) => data.title === test.name
 																		);
-																		const detailedSteps = customData?.steps || [];
+																		const detailedSteps =
+																			customData?.steps?.length > 0
+																				? customData.steps
+																				: extractTraceStepsFromAttachment(traceAttachment);
 																		const retryAttempts = customData?.retryAttempts || [];
 
 																		// Override status display if test has retry attempts
@@ -2639,13 +3405,15 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 																			statusType = "flaky";
 																		}
 
-																		// Get API calls for this test (same as Failed Tests tab)
-																		const testApiLog = apiLogs.find((log) => log.testName === test.name);
+																		// Get API calls for this test using normalized matching across title formats
+																		const testApiLog = findMatchingApiLog(apiLogs, test);
 																		const testFailedApis = testApiLog?.failedApis || [];
 																		const testSuccessfulApis = testApiLog?.successfulApis || [];
 																		const testAllApis = [...testFailedApis, ...testSuccessfulApis].sort(
 																			(a, b) => new Date(a.timestamp) - new Date(b.timestamp)
 																		);
+																		const testSecurityLog = findMatchingSecurityLog(securityLogs, test);
+																		const testIgnoredApis = testApiLog?.ignoredApis || [];
 
 																		return `
                             <tr class="test-row-expandable" onclick="window.toggleTestSteps(this, ${globalTestIndex})" data-search-text="${searchText}" data-status-type="${statusType}" style="font-size: 11px;">
@@ -2658,7 +3426,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
                                 <td style="padding: 8px 12px; font-size: 11px;">${formatDuration(test.duration || 0)}</td>
                                 <td style="padding: 8px 12px; font-size: 10px;">${browser}</td>
                                 <td style="padding: 8px 12px; font-size: 10px;">
-                                    ${hasSteps ? `<span class="expand-icon" style="font-size: 10px;">▶</span> <span style="font-size: 10px;">Steps (${testPlaywrightActions.length + testApplicationLogs.length})</span>` : "—"}
+															${hasSteps ? `<span class="expand-icon" style="font-size: 10px;">▶</span> <span style="font-size: 10px;">Steps (${testPlaywrightActions.length + testApplicationLogs.length})</span>` : "—"}
                                 </td>
                             </tr>
                             ${
@@ -3052,11 +3820,13 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 																						: ""
 																				}
                                         
+                                        ${testSecurityLog ? renderSecurityPanel(testSecurityLog) : ""}
+
                                         <!-- Successful API Calls -->
                                         ${
 																					testSuccessfulApis.length > 0
 																						? `
-                                        <details style="background: #f0fdf4; padding: 12px; border-radius: 6px; border: 1px solid #86efac; margin-bottom: 6px;">
+																						<details style="background: #f0fdf4; padding: 12px; border-radius: 6px; border: 1px solid #86efac; margin-bottom: 6px;">
                                             <summary style="cursor: pointer; font-weight: 600; color: #166534; font-size: 12px; user-select: none; list-style: none; display: block; writing-mode: horizontal-tb !important; transform: none !important; text-orientation: mixed !important;">
                                                 <span style="display: inline-block; vertical-align: middle; writing-mode: horizontal-tb !important; transform: none !important;">✅ Successful API Calls (${testSuccessfulApis.length})</span>
                                             </summary>
@@ -3115,7 +3885,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
                                         ${
 																					testFailedApis.length > 0
 																						? `
-                                        <details style="background: #fef2f2; padding: 12px; border-radius: 6px; border: 1px solid #fca5a5; margin-bottom: 6px;">
+										<details style="background: #fef2f2; padding: 12px; border-radius: 6px; border: 1px solid #fca5a5; margin-bottom: 6px;">
                                             <summary style="cursor: pointer; font-weight: 600; color: #991b1b; font-size: 12px; user-select: none; list-style: none; display: block; writing-mode: horizontal-tb !important; transform: none !important; text-orientation: mixed !important;">
                                                 <span style="display: inline-block; vertical-align: middle; writing-mode: horizontal-tb !important; transform: none !important;">❌ Failed API Calls (${testFailedApis.length})</span>
                                             </summary>
@@ -3169,6 +3939,9 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 																						: ""
 																				}
                                         
+                                        <!-- Third-Party API Calls -->
+                                        ${renderThirdPartyApiPanel(testIgnoredApis)}
+
                                         <!-- Screenshot and Video Buttons (at the bottom) -->
                                         ${
 																					(screenshot && screenshot.dataUrl) || videoDataUrlAllTests
@@ -3473,7 +4246,10 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 												: null;
 
 										// Get detailed steps from custom test data (already loaded above)
-										const detailedSteps = customData?.steps || [];
+										const detailedSteps =
+											customData?.steps?.length > 0
+												? customData.steps
+												: extractTraceStepsFromAttachment(traceAttachment);
 
 										// Get error message from CTRF format
 										let errorMessage = "No error message available";
@@ -3515,6 +4291,10 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 											const trimmed = step.trim();
 											const lowerTrimmed = trimmed.toLowerCase();
 
+											if (/^API (Passed|Failed|Summary)\b/i.test(trimmed)) {
+												return;
+											}
+
 											// Filter out sensitive data (password/username/email) actions
 											if (
 												lowerTrimmed.includes("fill") &&
@@ -3538,6 +4318,8 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 												)
 											) {
 												playwrightActions.push(step);
+											} else if (lowerTrimmed.includes("api ") && lowerTrimmed.includes("|")) {
+												return;
 											} else {
 												// Everything else: API, Database, Environment, Success/Error, etc.
 												applicationLogs.push(step);
@@ -3545,7 +4327,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 										});
 
 										// Get API calls for this test
-										const testApiLog = apiLogs.find((log) => log.testName === test.name);
+										const testApiLog = findMatchingApiLog(apiLogs, test);
 										const failedApis = testApiLog?.failedApis || [];
 										const successfulApis = testApiLog?.successfulApis || [];
 										const allApis = [...failedApis, ...successfulApis].sort(
@@ -3699,7 +4481,10 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 												: null;
 
 										// Get custom test data (detailed steps from custom reporter)
-										const detailedSteps = customData?.steps || [];
+										const detailedSteps =
+											customData?.steps?.length > 0
+												? customData.steps
+												: extractTraceStepsFromAttachment(traceAttachment);
 
 										// Get error message from CTRF format
 										let errorMessage = "Test was skipped";
@@ -3741,6 +4526,10 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 											const trimmed = step.trim();
 											const lowerTrimmed = trimmed.toLowerCase();
 
+											if (/^API (Passed|Failed|Summary)\b/i.test(trimmed)) {
+												return;
+											}
+
 											// Filter out sensitive data (password/username/email) actions
 											if (
 												lowerTrimmed.includes("fill") &&
@@ -3764,6 +4553,8 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 												)
 											) {
 												playwrightActions.push(step);
+											} else if (lowerTrimmed.includes("api ") && lowerTrimmed.includes("|")) {
+												return;
 											} else {
 												// Everything else: API, Database, Environment, Success/Error, etc.
 												applicationLogs.push(step);
@@ -3771,7 +4562,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 										});
 
 										// Get API calls for this test
-										const testApiLog = apiLogs.find((log) => log.testName === test.name);
+										const testApiLog = findMatchingApiLog(apiLogs, test);
 										const failedApis = testApiLog?.failedApis || [];
 										const successfulApis = testApiLog?.successfulApis || [];
 										const allApis = [...failedApis, ...successfulApis].sort(
@@ -4144,6 +4935,22 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
     ${enableCharts ? `<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>` : ""}
     
     <script>
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            if (!sidebar) return;
+            sidebar.classList.toggle('collapsed');
+            try {
+                localStorage.setItem('tracewave-sidebar-collapsed', sidebar.classList.contains('collapsed') ? '1' : '0');
+            } catch (e) {}
+        }
+        (function initSidebar() {
+            try {
+                if (localStorage.getItem('tracewave-sidebar-collapsed') === '1') {
+                    const sidebar = document.getElementById('sidebar');
+                    if (sidebar) sidebar.classList.add('collapsed');
+                }
+            } catch (e) {}
+        })();
         // Prepare history data for charts
         const historyData = ${JSON.stringify(
 					history
@@ -4170,9 +4977,56 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
 				)};
         
         // Initialize charts when history tab is shown
+        // Theme-aware Chart.js colors. document.body carries 'data-unified-theme'
+        // when this report is embedded (via iframe) inside the unified report;
+        // Chart.js renders to a <canvas>, so CSS alone cannot re-tint its pixels.
+        function getChartThemeColors() {
+            const isDark = document.body.getAttribute('data-unified-theme') === 'dark';
+            return isDark
+                ? { tick: '#cbd5e1', grid: 'rgba(148, 163, 184, 0.18)', legend: '#e2e8f0' }
+                : { tick: '#6b7280', grid: 'rgba(107, 114, 128, 0.1)', legend: '#374151' };
+        }
+
+        function applyChartThemeColors(chart) {
+            if (!chart || !chart.options) return;
+            const colors = getChartThemeColors();
+            if (chart.options.plugins && chart.options.plugins.legend && chart.options.plugins.legend.labels) {
+                chart.options.plugins.legend.labels.color = colors.legend;
+            }
+            ['x', 'y'].forEach(function (axis) {
+                if (chart.options.scales && chart.options.scales[axis]) {
+                    chart.options.scales[axis].ticks = Object.assign({}, chart.options.scales[axis].ticks, { color: colors.tick });
+                    chart.options.scales[axis].grid = Object.assign({}, chart.options.scales[axis].grid, { color: colors.grid });
+                }
+            });
+            chart.update('none');
+        }
+
+        function refreshAllChartThemes() {
+            ['passRateChart', 'executionTimeChart', 'failuresChart', 'retriesChart'].forEach(function (id) {
+                const ctx = document.getElementById(id);
+                if (ctx && ctx.chartInstance) {
+                    applyChartThemeColors(ctx.chartInstance);
+                }
+            });
+        }
+
+        (function observeUnifiedThemeForCharts() {
+            try {
+                new MutationObserver(function (mutations) {
+                    if (mutations.some(function (m) { return m.attributeName === 'data-unified-theme'; })) {
+                        refreshAllChartThemes();
+                    }
+                }).observe(document.body, { attributes: true, attributeFilter: ['data-unified-theme'] });
+            } catch (e) {
+                // noop - MutationObserver unavailable in some sandboxed contexts
+            }
+        })();
+
         function initializeCharts() {
             const enableCharts = ${enableCharts};
             if (!enableCharts || historyData.length < 2) return;
+            const chartThemeColors = getChartThemeColors();
             
             // Use formatDateByConfig for consistent date formatting
             const formatDateByConfig = (dateObj) => {
@@ -4220,17 +5074,23 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
                         responsive: true,
                         maintainAspectRatio: true,
                         plugins: {
-                            legend: { display: false }
+                            legend: { display: false, labels: { color: chartThemeColors.legend } }
                         },
                         scales: {
+                            x: {
+                                ticks: { color: chartThemeColors.tick },
+                                grid: { color: chartThemeColors.grid }
+                            },
                             y: { 
                                 beginAtZero: true,
                                 max: 100,
                                 ticks: {
+                                    color: chartThemeColors.tick,
                                     callback: function(value) {
                                         return value + '%';
                                     }
-                                }
+                                },
+                                grid: { color: chartThemeColors.grid }
                             }
                         }
                     }
@@ -4257,10 +5117,18 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
                         responsive: true,
                         maintainAspectRatio: true,
                         plugins: {
-                            legend: { display: false }
+                            legend: { display: false, labels: { color: chartThemeColors.legend } }
                         },
                         scales: {
-                            y: { beginAtZero: true }
+                            x: {
+                                ticks: { color: chartThemeColors.tick },
+                                grid: { color: chartThemeColors.grid }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                ticks: { color: chartThemeColors.tick },
+                                grid: { color: chartThemeColors.grid }
+                            }
                         }
                     }
                 });
@@ -4283,12 +5151,17 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
                         responsive: true,
                         maintainAspectRatio: true,
                         plugins: {
-                            legend: { display: false }
+                            legend: { display: false, labels: { color: chartThemeColors.legend } }
                         },
                         scales: {
+                            x: {
+                                ticks: { color: chartThemeColors.tick },
+                                grid: { color: chartThemeColors.grid }
+                            },
                             y: { 
                                 beginAtZero: true,
-                                ticks: { stepSize: 1 }
+                                ticks: { stepSize: 1, color: chartThemeColors.tick },
+                                grid: { color: chartThemeColors.grid }
                             }
                         }
                     }
@@ -4312,12 +5185,17 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], customTestD
                         responsive: true,
                         maintainAspectRatio: true,
                         plugins: {
-                            legend: { display: false }
+                            legend: { display: false, labels: { color: chartThemeColors.legend } }
                         },
                         scales: {
+                            x: {
+                                ticks: { color: chartThemeColors.tick },
+                                grid: { color: chartThemeColors.grid }
+                            },
                             y: { 
                                 beginAtZero: true,
-                                ticks: { stepSize: 1 }
+                                ticks: { stepSize: 1, color: chartThemeColors.tick },
+                                grid: { color: chartThemeColors.grid }
                             }
                         }
                     }
@@ -4803,13 +5681,14 @@ function main() {
 
 	// Read API logs
 	const apiLogs = readApiLogs();
+	const securityLogs = readSecurityLogs();
 
 	// Generate HTML - include current run in history for display purposes
 	const timestamp = new Date().toISOString();
 	// Temporarily add current run to history so it appears in the report
 	// NOTE: generateHtmlReport will use historyWithCurrent for display, but generateAIInsights will use history (without current) for comparison
 	const historyWithCurrent = [...history, { timestamp, stats, totalRetries: stats.totalRetries || 0 }];
-	let html = generateHtmlReport(stats, historyWithCurrent, timestamp, apiLogs, customTestData);
+	let html = generateHtmlReport(stats, historyWithCurrent, timestamp, apiLogs, securityLogs, customTestData);
 
 	// Normalize emojis and ensure UTF-8 encoding before writing
 	html = processHtmlForReport(html);

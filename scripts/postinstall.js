@@ -21,7 +21,12 @@ function getProjectRoot() {
 		const parts = currentDir.split(path.sep);
 		const nodeModulesIndex = parts.lastIndexOf("node_modules");
 		if (nodeModulesIndex !== -1) {
-			return path.join(...parts.slice(0, nodeModulesIndex));
+			// NOTE: path.join() drops the leading "" that split() produces for absolute
+			// POSIX paths, turning "/Users/x/proj" into the relative "Users/x/proj" and
+			// making every mkdir land inside the package instead of the project.
+			// Join manually so the root separator survives.
+			const projectRootPath = parts.slice(0, nodeModulesIndex).join(path.sep);
+			return projectRootPath || path.sep;
 		}
 	}
 	

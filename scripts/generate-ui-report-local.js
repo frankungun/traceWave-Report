@@ -11,6 +11,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { execFileSync } = require("child_process");
 const { loadConfig } = require("./reportConfig");
 const { processHtmlForReport } = require("./utils/emojiNormalizer");
 
@@ -291,6 +292,83 @@ function cleanErrorMessage(errorMessage) {
 	return cleaned;
 }
 
+const traceStepsCache = new Map();
+
+function resolveExistingPath(filePath) {
+	if (!filePath) return null;
+	if (fs.existsSync(filePath)) return filePath;
+
+	const relativePath = path.join(process.cwd(), filePath);
+	if (fs.existsSync(relativePath)) return relativePath;
+
+	const absolutePath = path.isAbsolute(filePath) ? filePath : path.resolve(process.cwd(), filePath);
+	if (fs.existsSync(absolutePath)) return absolutePath;
+
+	return null;
+}
+
+function extractTraceStepsFromAttachment(traceAttachment) {
+	const tracePath = resolveExistingPath(traceAttachment?.path);
+	if (!tracePath) return [];
+	if (traceStepsCache.has(tracePath)) return traceStepsCache.get(tracePath);
+
+	let traceContent = "";
+	try {
+		traceContent = execFileSync("unzip", ["-p", tracePath, "test.trace"], {
+			encoding: "utf-8",
+			maxBuffer: 25 * 1024 * 1024,
+			stdio: ["ignore", "pipe", "ignore"],
+		});
+	} catch {
+		traceStepsCache.set(tracePath, []);
+		return [];
+	}
+
+	const interestingAction =
+		/Navigate|Click|Fill|Type|Press|Wait|Select|Hover|Check|Uncheck|locator|Expect|toBe|toHave|Create|Launch|Close|Reload|Go back/i;
+	const actionStart = new Map();
+	const extracted = [];
+
+	for (const line of traceContent.split("\n")) {
+		if (!line.trim()) continue;
+		let event;
+		try {
+			event = JSON.parse(line);
+		} catch {
+			continue;
+		}
+
+		if (event.type === "before" && (event.method === "pw:api" || event.method === "expect")) {
+			actionStart.set(event.callId, event);
+			continue;
+		}
+
+		if (event.type === "after" && actionStart.has(event.callId)) {
+			const start = actionStart.get(event.callId);
+			actionStart.delete(event.callId);
+
+			const name = start?.title || "";
+			if (!interestingAction.test(name)) continue;
+
+			const duration =
+				typeof start?.startTime === "number" && typeof event?.endTime === "number"
+					? Math.max(0, event.endTime - start.startTime)
+					: undefined;
+
+			extracted.push({
+				name,
+				status: "passed",
+				duration,
+				category: "pw:api",
+			});
+		}
+	}
+
+	const limited = extracted.slice(0, 200);
+	traceStepsCache.set(tracePath, limited);
+	return limited;
+}
+
 function extractModule(filePath) {
 	if (!filePath) return "Unknown";
 	const normalized = normalizeFilePath(filePath);
@@ -304,12 +382,17 @@ function extractModule(filePath) {
 // Extract suite/describe from suite string
 function extractSuite(suiteString) {
 	if (!suiteString) return "Other";
-	// Format: "chromium > financeHub\vendorSetup.spec.ts > Vendor Setup @financehub @vendor"
+	// Format: "chromium > path/to/spec.ts > @tag1 @tag2 Suite Name"
 	const parts = suiteString.split(" > ");
 	if (parts.length >= 3) {
-		// Get the describe block name (last part before tags)
-		const suiteName = parts[2].split("@")[0].trim();
-		return suiteName;
+		// Strip tags regardless of whether they appear at the beginning or end.
+		const describeText = parts.slice(2).join(" > ").trim();
+		const suiteName = describeText
+			.replace(/@[\w-]+/g, "")
+			.replace(/\s+/g, " ")
+			.trim();
+
+		return suiteName || describeText || "Other";
 	}
 	return "Other";
 }
@@ -401,6 +484,243 @@ function readApiLogs() {
 		console.warn("⚠️  Could not read API logs");
 	}
 	return [];
+}
+
+function readSecurityLogs() {
+	const securityLogsPath = "src/resources/security-logs.json";
+	try {
+		if (fs.existsSync(securityLogsPath)) {
+			const data = fs.readFileSync(securityLogsPath, "utf-8");
+			const parsed = JSON.parse(data);
+			return Array.isArray(parsed) ? parsed : [];
+		}
+	} catch {
+		// ignore
+	}
+	return [];
+}
+
+function normalizeTestIdentity(value) {
+	if (!value) return "";
+	return String(value)
+		.toLowerCase()
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function compactTestIdentity(value) {
+	if (!value) return "";
+	return String(value)
+		.toLowerCase()
+		.replace(/\s+/g, "")
+		.trim();
+}
+
+function findMatchingApiLog(apiLogs, test) {
+	if (!Array.isArray(apiLogs) || !test) return null;
+
+	const testNameNormalized = normalizeTestIdentity(test.name);
+	const testNameCompact = compactTestIdentity(test.name);
+	const suiteNormalized = normalizeTestIdentity(test.suite || "");
+	const fullTestNormalized = normalizeTestIdentity(test.suite ? `${test.suite} > ${test.name}` : test.name);
+
+	const matches = apiLogs.filter((log) => {
+		const raw = log?.testName || "";
+		if (!raw) return false;
+
+		const logNormalized = normalizeTestIdentity(raw);
+		const logCompact = compactTestIdentity(raw);
+
+		if (logNormalized === testNameNormalized || logNormalized === fullTestNormalized) return true;
+		if (logCompact === testNameCompact) return true;
+		if (testNameNormalized && logNormalized.endsWith(`> ${testNameNormalized}`)) return true;
+		if (testNameNormalized && logNormalized.endsWith(testNameNormalized)) return true;
+		if (testNameCompact && logCompact.endsWith(testNameCompact)) return true;
+
+		return Boolean(
+			suiteNormalized &&
+				testNameNormalized &&
+				logNormalized.includes(suiteNormalized) &&
+				logNormalized.endsWith(testNameNormalized)
+		);
+	});
+
+	if (matches.length === 0) return null;
+
+	matches.sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
+	return matches[0];
+}
+
+function findMatchingSecurityLog(securityLogs, test) {
+	if (!Array.isArray(securityLogs) || !test) return null;
+
+	const testNameNormalized = normalizeTestIdentity(test.name);
+	const testNameCompact = compactTestIdentity(test.name);
+	const suiteNormalized = normalizeTestIdentity(test.suite || "");
+	const fullTestNormalized = normalizeTestIdentity(test.suite ? `${test.suite} > ${test.name}` : test.name);
+
+	const matches = securityLogs.filter((log) => {
+		const raw = log?.testName || "";
+		if (!raw) return false;
+
+		const logNormalized = normalizeTestIdentity(raw);
+		const logCompact = compactTestIdentity(raw);
+
+		if (logNormalized === testNameNormalized || logNormalized === fullTestNormalized) return true;
+		if (logCompact === testNameCompact) return true;
+		if (testNameNormalized && logNormalized.endsWith(`> ${testNameNormalized}`)) return true;
+		if (testNameNormalized && logNormalized.endsWith(testNameNormalized)) return true;
+		if (testNameCompact && logCompact.endsWith(testNameCompact)) return true;
+
+		return Boolean(
+			suiteNormalized &&
+				testNameNormalized &&
+				logNormalized.includes(suiteNormalized) &&
+				logNormalized.endsWith(testNameNormalized)
+		);
+	});
+
+	if (matches.length === 0) return null;
+
+	matches.sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
+	return matches[0];
+}
+
+function escapeHtml(value) {
+	return String(value || "")
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;");
+}
+
+function renderSecurityPanel(securityLog) {
+	if (!securityLog) return "";
+
+	const score = Number(securityLog.score || 0);
+	const grade = securityLog.grade || "n/a";
+	const counts = securityLog.counts || { pass: 0, warn: 0, fail: 0 };
+	const results = Array.isArray(securityLog.results) ? securityLog.results : [];
+	const failed = results.filter((result) => result?.status === "fail").slice(0, 6);
+	const warnings = results.filter((result) => result?.status === "warn").slice(0, 6);
+	const categoryBreakdown = securityLog.categoryBreakdown || {};
+
+	const categoryRows = Object.entries(categoryBreakdown)
+		.filter(([, row]) => Number(row?.total || 0) > 0)
+		.map(([category, row]) => {
+			const total = Number(row.total || 0);
+			const pass = Number(row.pass || 0);
+			const warn = Number(row.warn || 0);
+			const fail = Number(row.fail || 0);
+			return `<div style="font-size: 12px; color: #020617 !important; -webkit-text-fill-color: #020617 !important; font-weight: 700; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">${escapeHtml(category)}: PASS ${pass}/${total} | WARN ${warn}/${total} | FAIL ${fail}/${total}</div>`;
+		})
+		.join("");
+
+	const failedRows =
+		failed.length > 0
+			? failed
+					.map(
+						(result) =>
+							`<div style="font-size: 12px; color: #7f1d1d !important; -webkit-text-fill-color: #7f1d1d !important; font-weight: 700; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">❌ [${escapeHtml(result.severity || "Unknown")}/${escapeHtml(result.category || "Unknown")}] ${escapeHtml(result.name || "Unnamed")}: ${escapeHtml(result.details || "")}</div>`
+					)
+					.join("")
+			: "<div style=\"font-size:12px;color:#14532d !important;-webkit-text-fill-color:#14532d !important;font-weight:700;opacity:1 !important;text-shadow:none !important;\">No failed security checks.</div>";
+
+	const warningRows =
+		warnings.length > 0
+			? warnings
+					.map(
+						(result) =>
+							`<div style="font-size: 12px; color: #78350f !important; -webkit-text-fill-color: #78350f !important; font-weight: 700; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">⚠️ [${escapeHtml(result.severity || "Unknown")}/${escapeHtml(result.category || "Unknown")}] ${escapeHtml(result.name || "Unnamed")}: ${escapeHtml(result.details || "")}</div>`
+					)
+					.join("")
+			: "<div style=\"font-size:12px;color:#14532d !important;-webkit-text-fill-color:#14532d !important;font-weight:700;opacity:1 !important;text-shadow:none !important;\">No security warnings.</div>";
+
+	return `
+<details open style="background: #ffffff !important; color-scheme: light !important; forced-color-adjust: none !important; padding: 12px; border-radius: 6px; border: 1px solid #94a3b8 !important; margin-bottom: 6px; opacity: 1 !important;">
+	<summary style="cursor: pointer; font-weight: 800; color: #020617 !important; -webkit-text-fill-color: #020617 !important; font-size: 13px; user-select: none; list-style: none; display: block; opacity: 1 !important; text-shadow: none !important;">
+        🛡️ Security Summary | Score ${score}/100 (${grade}) | PASS ${counts.pass || 0} • WARN ${counts.warn || 0} • FAIL ${counts.fail || 0}
+    </summary>
+	<div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #cbd5e1 !important; opacity: 1 !important;">
+        <div style="margin-bottom: 8px;">${categoryRows || "<div style='font-size:10px;color:#475569;'>No category data.</div>"}</div>
+		<div style="background: #fff7ed !important; border: 1px solid #fdba74 !important; border-radius: 4px; padding: 8px; margin-bottom: 6px; opacity: 1 !important; color-scheme: light !important; forced-color-adjust: none !important;">
+			<div style="font-size: 12px; font-weight: 800; color: #7c2d12 !important; -webkit-text-fill-color: #7c2d12 !important; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">Failed Checks</div>
+            ${failedRows}
+        </div>
+		<div style="background: #fffbeb !important; border: 1px solid #facc15 !important; border-radius: 4px; padding: 8px; opacity: 1 !important; color-scheme: light !important; forced-color-adjust: none !important;">
+			<div style="font-size: 12px; font-weight: 800; color: #78350f !important; -webkit-text-fill-color: #78350f !important; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">Warnings</div>
+            ${warningRows}
+        </div>
+    </div>
+</details>`;
+}
+
+function renderThirdPartyApiPanel(apis) {
+	if (!Array.isArray(apis) || apis.length === 0) return "";
+
+	const hostCounts = apis.reduce((acc, api) => {
+		let host = "invalid-url";
+		try {
+			host = new URL(api.url || "").host;
+		} catch {
+			// keep invalid-url
+		}
+		acc[host] = (acc[host] || 0) + 1;
+		return acc;
+	}, {});
+
+	const hostSummary = Object.entries(hostCounts)
+		.sort((a, b) => b[1] - a[1])
+		.map(([host, count]) => `<span style="display:inline-block;padding:2px 6px;margin:0 4px 4px 0;background:#e5e7eb;color:#374151;border-radius:3px;font-size:9px;font-weight:600;">${escapeHtml(host)} (${count})</span>`)
+		.join("");
+
+	const rows = apis
+		.map((api) => {
+			const url = api.url || "";
+			const endpoint = url.split("/").slice(-2).join("/");
+			const status = Number(api.status || 0);
+			const isError = !status || status >= 400;
+
+			let timeStr = "";
+			if (api.timestamp) {
+				const date = new Date(api.timestamp);
+				timeStr = date.toLocaleTimeString("en-US", {
+					hour12: false,
+					hour: "2-digit",
+					minute: "2-digit",
+					second: "2-digit",
+				});
+			}
+
+			return `
+				<div style="padding: 8px 10px; margin-bottom: 6px; background: white; border-left: 3px solid ${isError ? "#f59e0b" : "#9ca3af"}; border-radius: 4px; font-size: 10px;">
+					<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+						<div style="flex: 1; min-width: 0;">
+							<span style="font-weight: 600; color: #4b5563;">${escapeHtml(api.method || "GET")}</span>
+							<span style="color: #6b7280; font-family: monospace; font-size: 9px; margin-left: 6px;">/${escapeHtml(endpoint)}</span>
+						</div>
+						<div style="display: flex; gap: 6px; align-items: center;">
+							${timeStr ? `<span style="color: #9ca3af; font-size: 8px; font-family: monospace;">🕐 ${timeStr}</span>` : ""}
+							<span style="padding: 2px 6px; background: ${isError ? "#fef3c7" : "#e5e7eb"}; color: ${isError ? "#92400e" : "#374151"}; border-radius: 3px; font-weight: 600; font-size: 9px;">${status || "ERR"}</span>
+							<span style="color: #6b7280; font-size: 9px;">${formatDuration(api.duration || 0)}</span>
+						</div>
+					</div>
+					<div style="font-size: 9px; color: #9ca3af; font-family: monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(url)}">${escapeHtml(url)}</div>
+					${api.errorText ? `<div style="font-size: 9px; color: #b45309; margin-top: 4px; font-family: monospace;">${escapeHtml(api.errorText)}</div>` : ""}
+				</div>
+			`;
+		})
+		.join("");
+
+	return `
+	<details style="background: #f9fafb; padding: 12px; border-radius: 6px; border: 1px solid #d1d5db; margin-bottom: 6px;">
+		<summary style="cursor: pointer; font-weight: 600; color: #374151; font-size: 12px; user-select: none; list-style: none; display: block; writing-mode: horizontal-tb !important; transform: none !important; text-orientation: mixed !important;">
+			<span style="display: inline-block; vertical-align: middle; writing-mode: horizontal-tb !important; transform: none !important;">🌐 Third-Party API Calls (${apis.length})</span>
+		</summary>
+		<div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #e5e7eb;">
+			<div style="margin-bottom: 8px;">${hostSummary}</div>
+			<div style="max-height: 400px; overflow-y: auto;">${rows}</div>
+		</div>
+	</details>`;
 }
 
 // Calculate statistics
@@ -510,6 +830,7 @@ function generateLocalReport() {
 	// Read additional data
 	const customTestData = readCustomTestData();
 	const apiLogs = readApiLogs();
+	const securityLogs = readSecurityLogs();
 
 	// Calculate statistics
 	const stats = calculateStats(tests);
@@ -544,6 +865,23 @@ function generateLocalReport() {
 	}
 	const primaryColorDark = darkenColor(primaryColor, 15);
 	const secondaryColorDark = darkenColor(secondaryColor, 15);
+	const faviconHref =
+		CONFIG.branding?.logoUrl ||
+		"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 480'%3E%3Cellipse cx='80' cy='60' rx='55' ry='45' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='60' rx='50' ry='50' fill='%23e9b00f'/%3E%3Cellipse cx='135' cy='160' rx='45' ry='35' fill='%23e9b00f'/%3E%3Cellipse cx='243' cy='160' rx='40' ry='30' fill='%23e9b00f'/%3E%3Cellipse cx='353' cy='160' rx='40' ry='30' fill='%23e9b00f'/%3E%3Cellipse cx='570' cy='160' rx='50' ry='35' fill='%23e9b00f'/%3E%3Cellipse cx='260' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='365' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='445' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='535' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='195' cy='280' rx='30' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='273' cy='280' rx='25' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='355' cy='280' rx='25' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='505' cy='280' rx='30' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='215' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='285' cy='310' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='420' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='485' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='230' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='415' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='365' rx='18' ry='12' fill='%23e9b00f'/%3E%3C/svg%3E";
+	const faviconType = (() => {
+		const lower = String(faviconHref || "").toLowerCase();
+		if (lower.startsWith("data:image/")) {
+			const prefix = lower.split(";")[0];
+			return prefix.replace("data:", "") || "image/svg+xml";
+		}
+		if (lower.endsWith(".png")) return "image/png";
+		if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+		if (lower.endsWith(".webp")) return "image/webp";
+		if (lower.endsWith(".gif")) return "image/gif";
+		if (lower.endsWith(".ico")) return "image/x-icon";
+		if (lower.endsWith(".svg")) return "image/svg+xml";
+		return "image/svg+xml";
+	})();
 
 	// Generate HTML
 	let html = `
@@ -553,12 +891,60 @@ function generateLocalReport() {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
     <title>${CONFIG.general.reportTitle} - Local & Light Mode</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 480'%3E%3Cellipse cx='80' cy='60' rx='55' ry='45' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='60' rx='50' ry='50' fill='%23e9b00f'/%3E%3Cellipse cx='135' cy='160' rx='45' ry='35' fill='%23e9b00f'/%3E%3Cellipse cx='243' cy='160' rx='40' ry='30' fill='%23e9b00f'/%3E%3Cellipse cx='353' cy='160' rx='40' ry='30' fill='%23e9b00f'/%3E%3Cellipse cx='570' cy='160' rx='50' ry='35' fill='%23e9b00f'/%3E%3Cellipse cx='260' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='365' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='445' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='535' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='195' cy='280' rx='30' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='273' cy='280' rx='25' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='355' cy='280' rx='25' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='505' cy='280' rx='30' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='215' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='285' cy='310' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='420' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='485' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='230' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='415' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='365' rx='18' ry='12' fill='%23e9b00f'/%3E%3C/svg%3E">
-    <style>
+	<link rel="icon" type="${faviconType}" href="${faviconHref}">
+	<style>
+		@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@400;600;700&display=swap');
+
+		:root {
+			--bg-primary: #0b0f19;
+			--bg-secondary: #121a2c;
+			--card-bg: rgba(17, 25, 40, 0.72);
+			--card-border: rgba(148, 163, 184, 0.28);
+			--text-primary: #f8fafc;
+			--text-muted: #94a3b8;
+			--pass: #4ade80;
+			--fail: #ff3366;
+			--info: #38bdf8;
+			--warn: #f59e0b;
+			--ring: rgba(56, 189, 248, 0.35);
+			--hero-a: rgba(56, 189, 248, 0.22);
+			--hero-b: rgba(255, 51, 102, 0.22);
+			--header-grad-a: rgba(17, 25, 40, 0.84);
+			--header-grad-b: rgba(17, 25, 40, 0.68);
+			--surface: rgba(15, 23, 42, 0.64);
+			--surface-strong: rgba(15, 23, 42, 0.74);
+			--terminal-bg: #0f172a;
+		}
+
+		body[data-theme="light"] {
+			--bg-primary: #f4f9ff;
+			--bg-secondary: #eaf5ff;
+			--card-bg: rgba(255, 255, 255, 0.88);
+			--card-border: rgba(148, 163, 184, 0.35);
+			--text-primary: #0f172a;
+			--text-muted: #475569;
+			--pass: #10b981;
+			--fail: #f43f5e;
+			--info: #0284c7;
+			--warn: #d97706;
+			--ring: rgba(14, 116, 144, 0.24);
+			--hero-a: rgba(56, 189, 248, 0.2);
+			--hero-b: rgba(244, 63, 94, 0.17);
+			--header-grad-a: rgba(255, 255, 255, 0.96);
+			--header-grad-b: rgba(241, 245, 249, 0.9);
+			--surface: rgba(255, 255, 255, 0.84);
+			--surface-strong: rgba(248, 250, 252, 0.95);
+			--terminal-bg: #111827;
+		}
+
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
-            background: linear-gradient(135deg, ${primaryColor} 0%, ${primaryColorDark} 100%);
+			font-family: 'Space Grotesk', 'Segoe UI', sans-serif;
+			color: var(--text-primary);
+			background:
+				radial-gradient(circle at 8% 12%, var(--hero-a) 0%, rgba(56, 189, 248, 0) 40%),
+				radial-gradient(circle at 92% 18%, var(--hero-b) 0%, rgba(255, 51, 102, 0) 40%),
+				linear-gradient(140deg, var(--bg-primary) 0%, var(--bg-secondary) 100%);
             min-height: 100vh;
             padding: 10px;
         }
@@ -951,9 +1337,248 @@ function generateLocalReport() {
             font-size: 20px;
             margin-bottom: 10px;
         }
+
+		.header {
+			background: linear-gradient(145deg, var(--header-grad-a), var(--header-grad-b));
+			border-radius: 16px;
+			border: 1px solid var(--card-border);
+			backdrop-filter: blur(12px);
+			box-shadow: 0 26px 55px rgba(2, 6, 23, 0.34);
+		}
+
+		.header h1, .content h2, .test-name {
+			color: var(--text-primary);
+		}
+
+		.header p, .test-meta, .stat-card h3 {
+			color: var(--text-muted);
+		}
+
+		.header-controls {
+			margin-left: auto;
+			display: inline-flex;
+			align-items: center;
+			gap: 10px;
+		}
+
+		.theme-toggle {
+			border: 1px solid var(--card-border);
+			background: var(--surface);
+			color: var(--text-primary);
+			border-radius: 999px;
+			padding: 7px 12px;
+			font-size: 12px;
+			font-weight: 700;
+			letter-spacing: 0.2px;
+			cursor: pointer;
+			transition: all 0.2s ease;
+		}
+
+		.theme-toggle:hover {
+			border-color: var(--info);
+			box-shadow: 0 0 0 3px var(--ring);
+		}
+
+		.local-badge {
+			background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(74, 222, 128, 0.22));
+			color: #dbeafe;
+			border: 1px solid rgba(56, 189, 248, 0.5);
+		}
+
+		body[data-theme="light"] .local-badge {
+			color: #0f172a;
+			border-color: rgba(14, 116, 144, 0.34);
+		}
+
+		.content {
+			background: linear-gradient(160deg, var(--header-grad-a), var(--header-grad-b));
+			border-radius: 16px;
+			border: 1px solid var(--card-border);
+			backdrop-filter: blur(12px);
+		}
+
+		.stat-card {
+			background: var(--card-bg);
+			border-radius: 14px;
+			box-shadow: 0 14px 24px rgba(2, 6, 23, 0.24);
+			border: 1px solid var(--card-border);
+			border-left: none;
+			position: relative;
+			overflow: hidden;
+			backdrop-filter: blur(8px);
+		}
+
+		.stat-card::before {
+			content: '';
+			position: absolute;
+			top: 0;
+			left: 0;
+			right: 0;
+			height: 3px;
+			background: linear-gradient(90deg, rgba(148, 163, 184, 0.8), rgba(148, 163, 184, 0.2));
+		}
+
+		.stat-card.success::before { background: linear-gradient(90deg, var(--pass), #22d3ee); }
+		.stat-card.error::before { background: linear-gradient(90deg, var(--fail), #f43f5e); }
+		.stat-card.warning::before { background: linear-gradient(90deg, var(--warn), #f97316); }
+		.stat-card.success .value { color: var(--pass); }
+		.stat-card.error .value { color: var(--fail); }
+		.stat-card.warning .value { color: var(--warn); }
+		.stat-card .value, .test-meta {
+			font-family: 'JetBrains Mono', 'Courier New', monospace;
+			color: var(--text-primary);
+		}
+
+		.filter-input,
+		.clear-filter-btn,
+		select {
+			background: var(--surface);
+			color: var(--text-primary);
+			border: 1px solid var(--card-border);
+		}
+
+		.filter-input:focus {
+			border-color: var(--info);
+			box-shadow: 0 0 0 3px var(--ring);
+		}
+
+		.clear-filter-btn:hover {
+			background: rgba(56, 189, 248, 0.14);
+			border-color: rgba(56, 189, 248, 0.6);
+		}
+
+		.test-row {
+			background: var(--surface);
+			border: 1px solid var(--card-border);
+			border-radius: 12px;
+			transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+		}
+
+		.test-row:hover {
+			transform: translateY(-2px);
+			box-shadow: 0 14px 24px rgba(2, 6, 23, 0.36);
+			border-color: rgba(56, 189, 248, 0.48);
+		}
+
+		.test-row[data-status="failed"] {
+			border-color: rgba(255, 51, 102, 0.5);
+			box-shadow: 0 0 0 1px rgba(255, 51, 102, 0.14), 0 0 28px rgba(255, 51, 102, 0.1);
+		}
+
+		.test-header { background: var(--surface-strong); }
+		.test-header:hover { background: rgba(30, 41, 59, 0.82); }
+
+		body[data-theme="light"] .test-header:hover { background: rgba(226, 232, 240, 0.88); }
+
+		.test-status.success {
+			background: rgba(74, 222, 128, 0.2);
+			color: var(--pass);
+			border: 1px solid rgba(74, 222, 128, 0.35);
+		}
+
+		.test-status.error {
+			background: rgba(255, 51, 102, 0.2);
+			color: #ff8db0;
+			border: 1px solid rgba(255, 51, 102, 0.4);
+			box-shadow: 0 0 14px rgba(255, 51, 102, 0.2);
+		}
+
+		.test-status.info {
+			background: rgba(56, 189, 248, 0.2);
+			color: #7dd3fc;
+			border: 1px solid rgba(56, 189, 248, 0.4);
+		}
+
+		.test-status.warning {
+			background: rgba(245, 158, 11, 0.2);
+			color: #fbbf24;
+			border: 1px solid rgba(245, 158, 11, 0.4);
+		}
+
+		.test-details {
+			max-height: 0;
+			padding: 0 20px;
+			border-top: 0;
+			overflow: hidden;
+			transition: max-height 0.34s ease, padding 0.3s ease, border-top 0.25s ease;
+		}
+
+		.test-details.active {
+			max-height: 2200px;
+			padding: 20px;
+			border-top: 1px solid rgba(148, 163, 184, 0.2);
+		}
+
+		.test-details > img,
+		.screenshot {
+			border: 1px solid rgba(148, 163, 184, 0.38);
+			border-radius: 12px;
+			transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s ease;
+			cursor: zoom-in;
+		}
+
+		.test-details > img:hover,
+		.screenshot:hover {
+			transform: scale(1.02);
+			box-shadow: 0 18px 26px rgba(2, 6, 23, 0.48);
+		}
+
+		.terminal-header {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			padding: 7px 10px;
+			border-radius: 8px;
+			background: rgba(30, 41, 59, 0.72);
+			border: 1px solid rgba(148, 163, 184, 0.35);
+			margin-bottom: 10px;
+		}
+
+		.terminal-dots {
+			display: inline-flex;
+			gap: 6px;
+		}
+
+		.terminal-dot {
+			width: 9px;
+			height: 9px;
+			border-radius: 999px;
+			display: inline-block;
+		}
+
+		.terminal-dot.red { background: #ff5f57; }
+		.terminal-dot.yellow { background: #febc2e; }
+		.terminal-dot.green { background: #28c840; }
+
+		.terminal-title {
+			color: #e2e8f0;
+			font-size: 11px;
+			letter-spacing: 0.3px;
+			font-family: 'JetBrains Mono', 'Courier New', monospace;
+			font-weight: 700;
+		}
+
+		body[data-theme="light"] .terminal-title {
+			color: #f8fafc;
+		}
+
+		.terminal-error {
+			background: var(--terminal-bg);
+			border: 1px solid rgba(255, 51, 102, 0.35);
+			box-shadow: 0 0 30px rgba(255, 51, 102, 0.12);
+		}
+
+		.terminal-error-content {
+			color: #fda4af;
+			font-family: 'JetBrains Mono', 'Courier New', monospace;
+			font-size: 11px;
+			white-space: normal;
+			word-break: break-word;
+			line-height: 1.7;
+		}
     </style>
 </head>
-<body>
+<body data-theme="dark">
     <div class="container">
         <div class="header">
             <h1>
@@ -986,7 +1611,10 @@ function generateLocalReport() {
                     </svg>`
 								}
                 ${CONFIG.general.reportTitle}
-                <span class="local-badge">🔧 Local & Light Mode</span>
+				<span class="header-controls">
+					<span class="local-badge">🔧 Local Neon Mode</span>
+					<button id="themeToggle" class="theme-toggle" onclick="toggleTheme()">☀️ Light Neon</button>
+				</span>
             </h1>
             <p>Generated: ${timestamp} | Local & Lightweight mode for local development</p>
         </div>
@@ -1139,12 +1767,14 @@ function generateLocalReport() {
 																				const screenshot = screenshotAttachment
 																					? getScreenshotDataUrl(screenshotAttachment.path)
 																					: null;
+																				const traceAttachment = test.attachments?.find((a) => a.name === "trace");
 
 																				// Get custom test data (detailed steps from custom reporter)
 																				const customData = Object.values(customTestData).find(
 																					(data) => data.title === test.name
 																				);
 																				const detailedSteps = customData?.steps || [];
+																				const traceSteps = extractTraceStepsFromAttachment(traceAttachment);
 
 																				// Get test ID from custom data (has real Playwright test.id) or fallback to test.id or test name
 																				const testIdForVideo = customData?.id || test.id || test.testId || test.name;
@@ -1212,15 +1842,22 @@ function generateLocalReport() {
 																				}
 
 																				// Get API calls for this test
-																				const testApiLog = apiLogs.find((log) => log.testName === test.name);
+																				const testApiLog = findMatchingApiLog(apiLogs, test);
 																				const failedApis = testApiLog?.failedApis || [];
 																				const successfulApis = testApiLog?.successfulApis || [];
+																				const testSecurityLog = findMatchingSecurityLog(securityLogs, test);
+																				const testIgnoredApis = testApiLog?.ignoredApis || [];
 
 																				// Get console logs and separate Playwright actions from application logs
 																				const consoleLogs = test.stdout || [];
+																				const errorLogs = test.stderr || [];
 																				const allSteps = consoleLogs.filter((log) => log.trim().length > 0);
 																				const playwrightActions = [];
 																				const applicationLogs = [];
+																				const consoleOutputLines = [...consoleLogs, ...errorLogs]
+																					.map((line) => cleanErrorMessage(String(line || "").replace(/\n/g, "").trim()))
+																					.filter((line) => line.length > 0)
+																					.filter((line) => !/^API (Passed|Failed|Summary)\b/i.test(line));
 
 																				allSteps.forEach((step) => {
 																					const trimmed = step.trim();
@@ -1255,6 +1892,39 @@ function generateLocalReport() {
 																					}
 																				});
 
+																				const customPlaywrightActions = detailedSteps.filter((step) => {
+																					if (step.category !== "pw:api") return false;
+																					if (step.status === "failed") return true;
+																					const stepName = step.name || "";
+																					const isQueryCount = stepName.match(/Query count/i);
+																					const isScroll = stepName.match(/Scroll into view/i);
+																					const isBringToFront = stepName.match(/Bring to front/i);
+																					const isShortWait = stepName.match(/Wait for (selector|timeout)/i) && step.duration < 1000;
+																					return !(isQueryCount || isScroll || isBringToFront || isShortWait);
+																				});
+
+																				const tracePlaywrightActions = traceSteps.filter((step) => {
+																					const stepName = step.name || "";
+																					const isQueryCount = stepName.match(/Query count/i);
+																					const isScroll = stepName.match(/Scroll into view/i);
+																					const isBringToFront = stepName.match(/Bring to front/i);
+																					return !(isQueryCount || isScroll || isBringToFront);
+																				});
+
+																				const stdoutPlaywrightActions = playwrightActions.map((action) => ({
+																					name: action,
+																					status: "passed",
+																					duration: undefined,
+																					category: "pw:stdout",
+																				}));
+
+																				const playwrightActionSteps =
+																					customPlaywrightActions.length > 0
+																						? customPlaywrightActions
+																						: tracePlaywrightActions.length > 0
+																							? tracePlaywrightActions
+																							: stdoutPlaywrightActions;
+
 																				return `
                     <div class="test-row" data-search-text="${searchText}" data-status="${test.status}">
                         <div class="test-header" onclick="toggleTest('${testId}')">
@@ -1271,13 +1941,20 @@ function generateLocalReport() {
 															errorMessage && test.status !== "passed"
 																? `
                                         <!-- Error Message (Open by Default for Failed Tests) -->
-                                        <details open style="background: #fef2f2; padding: 12px; border-radius: 6px; border: 1px solid #fca5a5; margin-bottom: 6px;">
-                                            <summary style="cursor: pointer; font-weight: 600; color: #991b1b; font-size: 12px; user-select: none; list-style: none; display: block;">
-                                                ❌ Why Test Failed
-                                            </summary>
-                                            <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #fecaca;">
-                                                <div style="font-size: 11px; color: #7f1d1d; font-family: 'Courier New', monospace; white-space: normal; word-break: break-word; line-height: 1.6;">${errorMessage.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div>
-                                            </div>
+										<details open class="terminal-error" style="padding: 12px; border-radius: 8px; margin-bottom: 8px;">
+											<summary style="cursor: pointer; font-weight: 600; font-size: 12px; user-select: none; list-style: none; display: block;">
+												<div class="terminal-header">
+													<span class="terminal-dots">
+														<span class="terminal-dot red"></span>
+														<span class="terminal-dot yellow"></span>
+														<span class="terminal-dot green"></span>
+													</span>
+													<span class="terminal-title">WHY TEST FAILED</span>
+												</div>
+											</summary>
+											<div style="margin-top: 8px; padding-top: 10px; border-top: 1px solid rgba(255, 51, 102, 0.25);">
+												<div class="terminal-error-content">${errorMessage.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div>
+											</div>
                                         </details>
                             `
 																: ""
@@ -1335,24 +2012,14 @@ function generateLocalReport() {
 														}
                             
                             ${
-															detailedSteps.length > 0
+															playwrightActionSteps.length > 0
 																? `
                                 <details style="background: #f0fdf4; padding: 15px; border-radius: 8px; border: 1px solid #86efac; margin-top: 15px;">
                                     <summary style="cursor: pointer; font-weight: 600; color: #15803d; font-size: 14px; user-select: none; margin-bottom: 10px;">
-                                        🎬 Playwright Actions (${detailedSteps.filter((s) => s.category === "pw:api" && !s.name.match(/Query count|Scroll into view|Bring to front/i)).length})
+																	🎬 Playwright Actions (${playwrightActionSteps.length})
                                     </summary>
                                     <div style="max-height: 400px; overflow-y: auto;">
-                                        ${detailedSteps
-																					.filter((step) => {
-																						if (step.category !== "pw:api") return false;
-																						if (step.status === "failed") return true;
-																						const isQueryCount = step.name.match(/Query count/i);
-																						const isScroll = step.name.match(/Scroll into view/i);
-																						const isBringToFront = step.name.match(/Bring to front/i);
-																						const isShortWait =
-																							step.name.match(/Wait for (selector|timeout)/i) && step.duration < 1000;
-																						return !(isQueryCount || isScroll || isBringToFront || isShortWait);
-																					})
+																	${playwrightActionSteps
 																					.map((step) => {
 																						const durationText =
 																							step.duration != null
@@ -1489,11 +2156,48 @@ function generateLocalReport() {
 																					})
 																					.join("")}
                                     </div>
+									${
+											consoleOutputLines.length > 0
+												? `
+									<details style="background: #f8fafc; padding: 12px; border-radius: 8px; border: 1px solid #cbd5e1; margin-top: 12px;">
+										<summary style="cursor: pointer; font-weight: 600; color: #334155; font-size: 13px; user-select: none; margin-bottom: 8px;">
+											🖥️ Console Logs (${consoleOutputLines.length})
+										</summary>
+										<div style="max-height: 260px; overflow-y: auto; border-top: 1px solid #e2e8f0; padding-top: 8px;">
+											${consoleOutputLines
+															.map((line) => {
+																const lower = line.toLowerCase();
+																const isError = /\berror\b|\bfailed\b|\bfatal\b|\bexception\b|^❌/.test(lower);
+																const isWarn = !isError && /\bwarn\b|\bwarning\b|^⚠️/.test(lower);
+																const isDebug = !isError && !isWarn && /\bdebug\b|\btrace\b/.test(lower);
+																const level = isError ? "ERROR" : isWarn ? "WARN" : isDebug ? "DEBUG" : "INFO";
+																const badgeBg = isError ? "#fee2e2" : isWarn ? "#fef3c7" : isDebug ? "#e0e7ff" : "#dbeafe";
+																const badgeColor = isError ? "#991b1b" : isWarn ? "#92400e" : isDebug ? "#3730a3" : "#1e40af";
+																const borderColor = isError ? "#ef4444" : isWarn ? "#f59e0b" : isDebug ? "#6366f1" : "#3b82f6";
+
+																return `
+															<div style="margin-bottom: 4px; padding: 8px 10px; background: white; border-left: 3px solid ${borderColor}; border-radius: 6px;">
+																<div style="display: flex; align-items: flex-start; gap: 8px;">
+																	<span style="flex-shrink: 0; padding: 2px 6px; border-radius: 999px; background: ${badgeBg}; color: ${badgeColor}; font-size: 9px; font-weight: 700; letter-spacing: 0.2px;">${level}</span>
+																	<div style="font-size: 11px; color: #334155; font-family: 'Courier New', monospace; line-height: 1.6; word-break: break-word; white-space: normal;">${line
+																			.replace(/</g, "&lt;")
+																			.replace(/>/g, "&gt;")}</div>
+																</div>
+															</div>`;
+															})
+													.join("")}
+										</div>
+									</details>
+									`
+												: ""
+										}
                                 </details>
                             `
 																: ""
 														}
                             
+                            ${testSecurityLog ? renderSecurityPanel(testSecurityLog) : ""}
+
                             ${
 															failedApis.length > 0
 																? `
@@ -1587,6 +2291,8 @@ function generateLocalReport() {
                             `
 																: ""
 														}
+
+                            ${renderThirdPartyApiPanel(testIgnoredApis)}
                                         </div>
                                     </div>
                                 `;
@@ -1635,6 +2341,41 @@ function generateLocalReport() {
     </div>
     
     <script>
+		function applyTheme(theme) {
+			const normalized = theme === 'light' ? 'light' : 'dark';
+			document.body.setAttribute('data-theme', normalized);
+
+			const btn = document.getElementById('themeToggle');
+			if (btn) {
+				if (normalized === 'light') {
+					btn.textContent = '🌙 Dark Neon';
+				} else {
+					btn.textContent = '☀️ Light Neon';
+				}
+			}
+		}
+
+		function toggleTheme() {
+			const current = document.body.getAttribute('data-theme') || 'dark';
+			const next = current === 'dark' ? 'light' : 'dark';
+			applyTheme(next);
+			try {
+				localStorage.setItem('tracewave-local-theme', next);
+			} catch (e) {
+				// noop
+			}
+		}
+
+		(function initTheme() {
+			let savedTheme = 'dark';
+			try {
+				savedTheme = localStorage.getItem('tracewave-local-theme') || 'dark';
+			} catch (e) {
+				savedTheme = 'dark';
+			}
+			applyTheme(savedTheme);
+		})();
+
         function toggleTest(testId) {
             const details = document.getElementById(testId);
             if (details) {
@@ -1671,7 +2412,7 @@ function generateLocalReport() {
                     
                     // Wait for browser to complete DOM render after display: none → display: ''
                     setTimeout(() => {
-                        if (summary.textContent.includes('Why Test Failed')) {
+						if ((summary.textContent || '').toLowerCase().includes('why test failed')) {
                             // "Why Test Failed" → open
                             detail.setAttribute('open', '');
                             detail.open = true;

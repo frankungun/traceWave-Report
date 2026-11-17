@@ -318,6 +318,47 @@ function generateUnifiedReport() {
 		return "#" + (0x1000000 + R * 0x10000 + G * 0x100 + B).toString(16).slice(1);
 	}
 	const secondaryColorDark = darkenColor(secondaryColor, 15);
+	function withOpacity(hex, alpha) {
+		const value = String(hex || "").trim();
+		const safeAlpha = Math.max(0, Math.min(1, alpha));
+		const match = value.match(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/);
+		if (!match) {
+			return `rgba(102, 126, 234, ${safeAlpha})`;
+		}
+
+		let color = match[1];
+		if (color.length === 3) {
+			color = color
+				.split("")
+				.map((ch) => ch + ch)
+				.join("");
+		}
+
+		const r = parseInt(color.slice(0, 2), 16);
+		const g = parseInt(color.slice(2, 4), 16);
+		const b = parseInt(color.slice(4, 6), 16);
+		return `rgba(${r}, ${g}, ${b}, ${safeAlpha})`;
+	}
+
+	const primaryColorDark = darkenColor(primaryColor, 12);
+	const primaryColorSoft = withOpacity(primaryColor, 0.14);
+	const secondaryColorSoft = withOpacity(secondaryColor, 0.16);
+	const primaryColorGlow = withOpacity(primaryColor, 0.35);
+	const reportTitleRaw = String(CONFIG.general.reportTitle || "traceWave Test Reports").trim();
+	const reportTitleSplit = reportTitleRaw.match(/^(.*)\s+(Test Reports)$/i);
+	const headerTitleMain = reportTitleSplit ? reportTitleSplit[1] : reportTitleRaw;
+	const headerTitleSub = reportTitleSplit ? reportTitleSplit[2] : "";
+	const headerAvatarInitials =
+		headerTitleMain
+			.split(/\s+/)
+			.filter(Boolean)
+			.map((word) => word[0])
+			.slice(0, 2)
+			.join("")
+			.toUpperCase() || "TW";
+	const faviconHref = CONFIG.branding?.logoUrl ||
+		"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 480'%3E%3Cellipse cx='80' cy='60' rx='55' ry='45' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='60' rx='50' ry='50' fill='%23e9b00f'/%3E%3Cellipse cx='135' cy='160' rx='45' ry='35' fill='%23e9b00f'/%3E%3Cellipse cx='243' cy='160' rx='40' ry='30' fill='%23e9b00f'/%3E%3Cellipse cx='353' cy='160' rx='40' ry='30' fill='%23e9b00f'/%3E%3Cellipse cx='570' cy='160' rx='50' ry='35' fill='%23e9b00f'/%3E%3Cellipse cx='260' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='365' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='445' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='535' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='195' cy='280' rx='30' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='273' cy='280' rx='25' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='355' cy='280' rx='25' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='505' cy='280' rx='30' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='215' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='285' cy='310' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='420' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='485' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='230' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='415' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='365' rx='18' ry='12' fill='%23e9b00f'/%3E%3C/svg%3E";
+	const faviconType = faviconHref.startsWith("data:image/webp") ? "image/webp" : "image/svg+xml";
 
 	let html = `
 <!DOCTYPE html>
@@ -326,12 +367,56 @@ function generateUnifiedReport() {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>${CONFIG.general.reportTitle}</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 480'%3E%3Cellipse cx='80' cy='60' rx='55' ry='45' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='60' rx='50' ry='50' fill='%23e9b00f'/%3E%3Cellipse cx='135' cy='160' rx='45' ry='35' fill='%23e9b00f'/%3E%3Cellipse cx='243' cy='160' rx='40' ry='30' fill='%23e9b00f'/%3E%3Cellipse cx='353' cy='160' rx='40' ry='30' fill='%23e9b00f'/%3E%3Cellipse cx='570' cy='160' rx='50' ry='35' fill='%23e9b00f'/%3E%3Cellipse cx='260' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='365' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='445' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='535' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='195' cy='280' rx='30' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='273' cy='280' rx='25' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='355' cy='280' rx='25' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='505' cy='280' rx='30' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='215' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='285' cy='310' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='420' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='485' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='230' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='415' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='365' rx='18' ry='12' fill='%23e9b00f'/%3E%3C/svg%3E">
+    <link rel="icon" type="${faviconType}" href="${faviconHref}">
     <style>${minifyCss(`
         * { margin: 0; padding: 0; box-sizing: border-box; }
+		:root {
+			--bg-a: #0b1020;
+			--bg-b: #121a2d;
+			--bg-soft-1: ${withOpacity(primaryColor, 0.22)};
+			--bg-soft-2: ${withOpacity(secondaryColor, 0.22)};
+			--surface: rgba(15, 23, 42, 0.66);
+			--surface-strong: rgba(15, 23, 42, 0.82);
+			--surface-light: rgba(255, 255, 255, 0.92);
+			--text-main: #f8fafc;
+			--text-muted: #94a3b8;
+			--tab-text: #cbd5e1;
+			--tab-text-hover: #ffffff;
+			--tab-active-text: #ffffff;
+			--border: rgba(148, 163, 184, 0.28);
+			--ring: ${withOpacity(primaryColor, 0.35)};
+			--header-grad: #0f172a;
+			--header-shadow: 0 10px 28px rgba(2, 6, 23, 0.45);
+			--tab-hover-bg: linear-gradient(135deg, ${withOpacity(secondaryColor, 0.26)} 0%, ${withOpacity(primaryColor, 0.28)} 100%);
+			--tab-active-bg: linear-gradient(180deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.06) 100%);
+		}
+
+		body[data-theme="light"] {
+			--bg-a: #f4f8ff;
+			--bg-b: #eaf3ff;
+			--bg-soft-1: ${withOpacity(primaryColor, 0.18)};
+			--bg-soft-2: ${withOpacity(secondaryColor, 0.16)};
+			--surface: rgba(255, 255, 255, 0.94);
+			--surface-strong: rgba(255, 255, 255, 0.98);
+			--text-main: #0f172a;
+			--text-muted: #475569;
+			--tab-text: #475569;
+			--tab-text-hover: ${primaryColorDark};
+			--tab-active-text: ${primaryColor};
+			--border: rgba(148, 163, 184, 0.34);
+			--ring: ${withOpacity(primaryColor, 0.26)};
+			--header-shadow: 0 10px 24px rgba(2, 6, 23, 0.32);
+			--tab-hover-bg: linear-gradient(135deg, ${withOpacity(secondaryColor, 0.18)} 0%, ${withOpacity(primaryColor, 0.18)} 100%);
+			--tab-active-bg: linear-gradient(180deg, rgba(255,255,255,1) 0%, ${withOpacity(primaryColor, 0.16)} 100%);
+		}
+
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
-            background: #f5f5f5;
+			background:
+				radial-gradient(circle at 10% 12%, var(--bg-soft-1) 0%, rgba(0, 0, 0, 0) 42%),
+				radial-gradient(circle at 88% 18%, var(--bg-soft-2) 0%, rgba(0, 0, 0, 0) 38%),
+				linear-gradient(140deg, var(--bg-a) 0%, var(--bg-b) 100%);
+            color: var(--text-main);
             display: flex;
             flex-direction: column;
             height: 100vh;
@@ -339,74 +424,160 @@ function generateUnifiedReport() {
         }
         
         .main-header {
-            background: linear-gradient(135deg, ${secondaryColor} 0%, ${secondaryColorDark} 100%);
+            background: var(--header-grad);
             color: white;
-            padding: 12px 30px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            padding: 10px 24px;
+            box-shadow: var(--header-shadow);
             z-index: 1000;
+            display: flex;
+            align-items: center;
         }
         .main-header h1 {
-            font-size: 22px;
+            font-size: 15px;
             display: flex;
             align-items: center;
             gap: 12px;
             margin: 0;
         }
+        .header-brand-text {
+            display: flex;
+            flex-direction: column;
+            gap: 1px;
+            line-height: 1.2;
+        }
+        .header-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: #f8fafc;
+        }
+        .header-subtitle {
+            font-size: 11px;
+            font-weight: 500;
+            color: #94a3b8;
+        }
+		.header-controls {
+			margin-left: auto;
+			display: inline-flex;
+			align-items: center;
+			gap: 14px;
+		}
+
+		.theme-toggle {
+			border: 1px solid rgba(255,255,255,0.14);
+			background: rgba(255,255,255,0.06);
+			color: #cbd5e1;
+			border-radius: 999px;
+			padding: 4px;
+			font-size: 13px;
+			font-weight: 600;
+			letter-spacing: 0.2px;
+			cursor: pointer;
+			transition: all 0.2s ease;
+			display: inline-flex;
+			align-items: center;
+			gap: 4px;
+		}
+		.theme-toggle .theme-toggle-option {
+			padding: 4px 9px;
+			border-radius: 999px;
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			transition: all 0.2s ease;
+		}
+		.theme-toggle .theme-toggle-option.is-active {
+			background: rgba(255,255,255,0.14);
+			color: #ffffff;
+		}
+
+		.theme-toggle:hover {
+			box-shadow: 0 0 0 3px var(--ring);
+		}
+
+		body[data-theme="light"] .theme-toggle {
+			background: rgba(255,255,255,0.06);
+			color: #cbd5e1;
+			border-color: rgba(255,255,255,0.14);
+		}
+
         .header-logo {
             width: 30px;
             height: 30px;
             flex-shrink: 0;
         }
-        
-        .main-tabs {
-            background: white;
-            border-bottom: 2px solid #e5e7eb;
-            display: flex;
-            gap: 5px;
-            padding: 0 20px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-        }
-        .main-tab {
-            padding: 12px 24px;
-            border: none;
-            background: transparent;
-            cursor: pointer;
-            font-size: 15px;
-            font-weight: 600;
-            color: #6b7280;
-            border-bottom: 3px solid transparent;
-            transition: all 0.2s;
+        .header-logo-badge {
+            width: 32px;
+            height: 32px;
+            flex-shrink: 0;
+            border-radius: 9px;
+            background: linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%);
             display: flex;
             align-items: center;
-            gap: 8px;
+            justify-content: center;
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 16px;
+        }
+        
+        .main-tabs {
+            margin-left: auto;
+            display: flex;
+            gap: 6px;
+            padding: 0;
+        }
+        .main-tab {
+            padding: 7px 16px;
+            border: none;
+            border-radius: 999px;
+            background: transparent;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            color: #94a3b8;
+            border-bottom: 2px solid transparent;
+			transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 6px;
         }
         .main-tab:hover {
-            color: #374151;
-            background: #f9fafb;
+			color: #e2e8f0;
+			background: rgba(255,255,255,0.06);
         }
         .main-tab.active {
-            color: ${primaryColor};
+            color: #ffffff;
             border-bottom-color: ${primaryColor};
-            background: white;
+			background: rgba(255,255,255,0.1);
         }
         .main-tab-icon {
-            font-size: 20px;
+            font-size: 15px;
         }
         
         .iframe-container {
             flex: 1;
             overflow: hidden;
-            background: white;
+            background: var(--surface);
+			margin: 0;
+			padding: 0;
         }
         .iframe-content {
             display: none;
             width: 100%;
             height: 100%;
             border: none;
+			margin: 0;
+			padding: 0;
         }
         .iframe-content.active {
             display: block;
         }
+		iframe.iframe-content {
+			display: none;
+			vertical-align: top;
+		}
+		iframe.iframe-content.active {
+			display: block;
+		}
         
         .no-report {
             display: flex;
@@ -414,7 +585,7 @@ function generateUnifiedReport() {
             align-items: center;
             justify-content: center;
             height: 100%;
-            color: #9ca3af;
+			color: var(--text-muted);
         }
         .no-report-icon {
             font-size: 64px;
@@ -423,19 +594,25 @@ function generateUnifiedReport() {
         .no-report h2 {
             font-size: 24px;
             margin-bottom: 10px;
-            color: #6b7280;
+			color: var(--text-main);
         }
         .no-report p {
             font-size: 14px;
         }
         
         @media (max-width: 768px) {
-            .main-header h1 {
-                font-size: 20px;
+            .header-title {
+                font-size: 13px;
             }
+            .header-subtitle {
+                display: none;
+            }
+			.header-controls {
+				gap: 6px;
+			}
             .main-tab {
-                padding: 12px 20px;
-                font-size: 14px;
+                padding: 7px 12px;
+                font-size: 13px;
             }
             .main-tab-text {
                 display: none;
@@ -443,41 +620,44 @@ function generateUnifiedReport() {
         }
     `)}</style>
 </head>
-<body>
+<body data-theme="dark">
     <div class="main-header">
         <h1>
             ${
 							CONFIG.branding?.logoUrl
 								? `<img src="${CONFIG.branding.logoUrl}" alt="Logo" class="header-logo" style="width: 32px; height: 32px; object-fit: contain;">`
-								: optimizeSvg(
-										`<svg class="header-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480"><ellipse cx="80" cy="60" rx="55" ry="45" fill="#ffffff"/><ellipse cx="350" cy="60" rx="50" ry="50" fill="#ffffff"/><ellipse cx="135" cy="160" rx="45" ry="35" fill="#ffffff"/><ellipse cx="243" cy="160" rx="40" ry="30" fill="#ffffff"/><ellipse cx="353" cy="160" rx="40" ry="30" fill="#ffffff"/><ellipse cx="570" cy="160" rx="50" ry="35" fill="#ffffff"/><ellipse cx="260" cy="230" rx="35" ry="25" fill="#ffffff"/><ellipse cx="365" cy="230" rx="35" ry="25" fill="#ffffff"/><ellipse cx="445" cy="230" rx="35" ry="25" fill="#ffffff"/><ellipse cx="535" cy="230" rx="35" ry="25" fill="#ffffff"/><ellipse cx="195" cy="280" rx="30" ry="20" fill="#ffffff"/><ellipse cx="273" cy="280" rx="25" ry="20" fill="#ffffff"/><ellipse cx="355" cy="280" rx="25" ry="20" fill="#ffffff"/><ellipse cx="505" cy="280" rx="30" ry="20" fill="#ffffff"/><ellipse cx="215" cy="310" rx="25" ry="18" fill="#ffffff"/><ellipse cx="285" cy="310" rx="20" ry="15" fill="#ffffff"/><ellipse cx="420" cy="310" rx="25" ry="18" fill="#ffffff"/><ellipse cx="485" cy="310" rx="25" ry="18" fill="#ffffff"/><ellipse cx="230" cy="340" rx="20" ry="15" fill="#ffffff"/><ellipse cx="350" cy="340" rx="20" ry="15" fill="#ffffff"/><ellipse cx="415" cy="340" rx="20" ry="15" fill="#ffffff"/><ellipse cx="350" cy="365" rx="18" ry="12" fill="#ffffff"/></svg>`
-									)
+								: `<span class="header-logo-badge">C</span>`
 						}
-            ${CONFIG.general.reportTitle}
+            <span class="header-brand-text">
+                <span class="header-title">${headerTitleMain}</span>
+                ${headerTitleSub ? `<span class="header-subtitle">${headerTitleSub}</span>` : ""}
+            </span>
         </h1>
-    </div>
-    
-    <div class="main-tabs">
-        ${
-					hasUIReport
-						? `
-        <button class="main-tab active" onclick="switchMainTab('ui')">
-            <span class="main-tab-icon">🎨</span>
-            <span class="main-tab-text">UI Tests</span>
-        </button>
-        `
-						: ""
-				}
-        ${
-					hasAPIReport
-						? `
-        <button class="main-tab ${!hasUIReport ? "active" : ""}" onclick="switchMainTab('api')">
-            <span class="main-tab-icon">🔌</span>
-            <span class="main-tab-text">API Tests</span>
-        </button>
-        `
-						: ""
-				}
+        <div class="main-tabs">
+            ${
+							hasUIReport
+								? `
+			<button class="main-tab ${hasUIReport ? "active" : ""}" onclick="switchMainTab('ui')">
+	            <span class="main-tab-icon">🎨</span>
+	            <span class="main-tab-text">UI Tests</span>
+	        </button>
+	        `
+								: ""
+						}
+            ${
+							hasAPIReport
+								? `
+			<button class="main-tab ${!hasUIReport ? "active" : ""}" onclick="switchMainTab('api')">
+	            <span class="main-tab-icon">🔌</span>
+	            <span class="main-tab-text">API Tests</span>
+	        </button>
+	        `
+								: ""
+						}
+        </div>
+		<span class="header-controls">
+			<button id="themeToggle" class="theme-toggle" onclick="toggleTheme()"><span class="theme-toggle-option is-active">☀️</span><span class="theme-toggle-option">🌙</span></button>
+		</span>
     </div>
     
     <!-- Embedded report data (base64 encoded, lazy loaded) -->
@@ -488,10 +668,10 @@ function generateUnifiedReport() {
         ${
 					uiReportBase64
 						? `
-        <iframe id="uiFrame" class="iframe-content active"></iframe>
+		<iframe id="uiFrame" class="iframe-content ${hasUIReport ? "active" : ""}"></iframe>
         `
 						: `
-        <div id="uiFrame" class="iframe-content active">
+		<div id="uiFrame" class="iframe-content ${hasUIReport ? "active" : ""}">
             <div class="no-report">
                 <div class="no-report-icon">🎨</div>
                 <h2>No UI Test Report Available</h2>
@@ -504,10 +684,10 @@ function generateUnifiedReport() {
         ${
 					apiReportBase64
 						? `
-        <iframe id="apiFrame" class="iframe-content ${!hasUIReport ? "active" : ""}"></iframe>
+		<iframe id="apiFrame" class="iframe-content ${!hasUIReport ? "active" : ""}"></iframe>
         `
 						: `
-        <div id="apiFrame" class="iframe-content">
+		<div id="apiFrame" class="iframe-content ${!hasUIReport ? "active" : ""}">
             <div class="no-report">
                 <div class="no-report-icon">🔌</div>
                 <h2>No API Test Report Available</h2>
@@ -519,6 +699,196 @@ function generateUnifiedReport() {
     </div>
     
     <script>
+		function applyTheme(theme) {
+			const normalized = theme === 'light' ? 'light' : 'dark';
+			document.body.setAttribute('data-theme', normalized);
+
+			const btn = document.getElementById('themeToggle');
+			if (btn) {
+				btn.innerHTML = normalized === 'light'
+					? '<span class="theme-toggle-option">☀️</span><span class="theme-toggle-option is-active">🌙</span>'
+					: '<span class="theme-toggle-option is-active">☀️</span><span class="theme-toggle-option">🌙</span>';
+			}
+
+			applyThemeToEmbeddedFrames(normalized);
+		}
+
+		function toggleTheme() {
+			const current = document.body.getAttribute('data-theme') || 'dark';
+			const next = current === 'dark' ? 'light' : 'dark';
+			applyTheme(next);
+			try {
+				localStorage.setItem('tracewave-unified-theme', next);
+			} catch (e) {
+				// noop
+			}
+		}
+
+		(function initTheme() {
+			let savedTheme = 'dark';
+			try {
+				savedTheme = localStorage.getItem('tracewave-unified-theme') || 'dark';
+			} catch (e) {
+				savedTheme = 'dark';
+			}
+			applyTheme(savedTheme);
+		})();
+
+		function getCurrentUnifiedTheme() {
+			return document.body.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+		}
+
+		function getUnifiedBridgeCss() {
+			return "html, body { transition: background-color 240ms ease, color 240ms ease, border-color 240ms ease, box-shadow 240ms ease; }\\n" +
+				"body[data-unified-theme='dark'] { background: #0b1020 !important; color: #f8fafc !important; }\\n" +
+				"body[data-unified-theme='light'] { background: #f8fbff !important; color: #0f172a !important; }\\n" +
+				"body[data-unified-theme] .header { display: none !important; }\\n" +
+				"body[data-unified-theme] .main-content { margin-top: 0 !important; padding-top: 0 !important; }\\n" +
+				"body[data-unified-theme] .sidebar-header { display: none !important; }\\n" +
+				"body[data-unified-theme] .sidebar-nav { padding-top: 0 !important; }\\n" +
+				"body[data-unified-theme='dark'] header, body[data-unified-theme='dark'] nav, body[data-unified-theme='dark'] aside, body[data-unified-theme='dark'] [class*='header'], body[data-unified-theme='dark'] [class*='menu'], body[data-unified-theme='dark'] [class*='tabs'], body[data-unified-theme='dark'] [class*='sidebar'] { background: rgba(15, 23, 42, 0.78) !important; color: #e2e8f0 !important; border-color: rgba(148, 163, 184, 0.32) !important; }\\n" +
+				"body[data-unified-theme='light'] header, body[data-unified-theme='light'] nav, body[data-unified-theme='light'] aside, body[data-unified-theme='light'] [class*='header'], body[data-unified-theme='light'] [class*='menu'], body[data-unified-theme='light'] [class*='tabs'], body[data-unified-theme='light'] [class*='sidebar'] { background: rgba(255, 255, 255, 0.94) !important; color: #0f172a !important; border-color: rgba(148, 163, 184, 0.34) !important; }\\n" +
+				"body[data-unified-theme='dark'] button, body[data-unified-theme='dark'] [class*='tab'], body[data-unified-theme='dark'] [role='tab'] { background: rgba(30, 41, 59, 0.72) !important; color: #f8fafc !important; border-color: rgba(148, 163, 184, 0.4) !important; }\\n" +
+				"body[data-unified-theme='light'] button, body[data-unified-theme='light'] [class*='tab'], body[data-unified-theme='light'] [role='tab'] { background: rgba(255, 255, 255, 0.95) !important; color: #0f172a !important; border-color: rgba(148, 163, 184, 0.34) !important; }\\n" +
+				"body[data-unified-theme='dark'] [class*='card'], body[data-unified-theme='dark'] [class*='panel'], body[data-unified-theme='dark'] [class*='container'] { background: rgba(15, 23, 42, 0.66) !important; border-color: rgba(148, 163, 184, 0.3) !important; box-shadow: 0 8px 20px rgba(2, 6, 23, 0.24) !important; }\\n" +
+				"body[data-unified-theme='light'] [class*='card'], body[data-unified-theme='light'] [class*='panel'], body[data-unified-theme='light'] [class*='container'] { background: rgba(255, 255, 255, 0.96) !important; border-color: rgba(148, 163, 184, 0.28) !important; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08) !important; }\\n" +
+				"body[data-unified-theme='dark'] .tab-button, body[data-unified-theme='dark'] .tab-button span:not(.badge), body[data-unified-theme='dark'] .data-table td, body[data-unified-theme='dark'] .data-table th, body[data-unified-theme='dark'] .module-card h3, body[data-unified-theme='dark'] .module-stat-label, body[data-unified-theme='dark'] .filter-container, body[data-unified-theme='dark'] .filter-input { color: #e2e8f0 !important; }\\n" +
+				// Native select boxes (status filter, export dropdown, ...) only carry an inline background in the
+				// embedded report's markup, no color - browsers do not inherit text color into form controls by default,
+				// so without an explicit override they keep the OS default black option text on our dark background.
+				"body[data-unified-theme='dark'] .tab-content select, body[data-unified-theme='dark'] .filter-container select { background: rgba(15, 23, 42, 0.82) !important; color: #e2e8f0 !important; border-color: rgba(148, 163, 184, 0.4) !important; }\\n" +
+				"body[data-unified-theme='dark'] .tab-content select option, body[data-unified-theme='dark'] .filter-container select option { background: #1e293b !important; color: #e2e8f0 !important; }\\n" +
+				"body[data-unified-theme='dark'] .tab-button:hover { color: #ffffff !important; background: rgba(51, 65, 85, 0.72) !important; }\\n" +
+				"body[data-unified-theme='dark'] .tab-button.active { color: #c7d2fe !important; background: rgba(79, 70, 229, 0.12) !important; border-left-color: #4f46e5 !important; }\\n" +
+				"body[data-unified-theme='dark'] .badge.success { background: #14532d !important; color: #86efac !important; }\\n" +
+				"body[data-unified-theme='dark'] .badge.info { background: #1e3a8a !important; color: #bfdbfe !important; }\\n" +
+				"body[data-unified-theme='dark'] .badge.warning { background: #713f12 !important; color: #fde68a !important; }\\n" +
+				"body[data-unified-theme='dark'] .badge.error { background: #7f1d1d !important; color: #fecaca !important; }\\n" +
+				"body[data-unified-theme='dark'] .stat-card h3, body[data-unified-theme='dark'] [class*='stat'] h3, body[data-unified-theme='dark'] .test-meta { color: #94a3b8 !important; }\\n" +
+				"body[data-unified-theme='dark'] .stat-card .value, body[data-unified-theme='dark'] [class*='stat'] .value { color: #f8fafc !important; }\\n" +
+				"body[data-unified-theme='dark'] .data-table, body[data-unified-theme='dark'] .data-table tbody tr, body[data-unified-theme='dark'] .data-table thead tr { background: rgba(15, 23, 42, 0.72) !important; }\\n" +
+				"body[data-unified-theme='dark'] .data-table th { color: #cbd5e1 !important; background: rgba(30, 41, 59, 0.9) !important; border-bottom-color: rgba(148, 163, 184, 0.3) !important; }\\n" +
+				"body[data-unified-theme='dark'] .data-table td, body[data-unified-theme='dark'] .data-table td *, body[data-unified-theme='dark'] .data-table .test-name, body[data-unified-theme='dark'] .data-table .test-meta, body[data-unified-theme='dark'] .data-table .status-badge, body[data-unified-theme='dark'] .data-table a, body[data-unified-theme='dark'] .data-table button { color: #e2e8f0 !important; }\\n" +
+				"body[data-unified-theme='dark'] .data-table tbody tr:hover { background: rgba(51, 65, 85, 0.68) !important; }\\n" +
+				"body[data-unified-theme='dark'] .data-table td { border-bottom-color: rgba(148, 163, 184, 0.2) !important; }\\n" +
+				"body[data-unified-theme='dark'] .status-badge.pass, body[data-unified-theme='dark'] .status-badge.passed, body[data-unified-theme='dark'] .status-badge.success { color: #86efac !important; }\\n" +
+				"body[data-unified-theme='dark'] .status-badge.fail, body[data-unified-theme='dark'] .status-badge.failed, body[data-unified-theme='dark'] .status-badge.error { color: #fca5a5 !important; }\\n" +
+				"body[data-unified-theme='light'] .tab-button, body[data-unified-theme='light'] .tab-button span:not(.badge), body[data-unified-theme='light'] .data-table td, body[data-unified-theme='light'] .data-table th, body[data-unified-theme='light'] .module-card h3, body[data-unified-theme='light'] .module-stat-label, body[data-unified-theme='light'] .filter-container, body[data-unified-theme='light'] .filter-input { color: #0f172a !important; }\\n" +
+				"body[data-unified-theme='light'] .tab-button:hover { color: #111827 !important; background: rgba(226, 232, 240, 0.9) !important; }\\n" +
+				"body[data-unified-theme='light'] .tab-button.active { color: #4f46e5 !important; background: rgba(79, 70, 229, 0.1) !important; border-left-color: #4f46e5 !important; }\\n" +
+				"body[data-unified-theme='light'] .badge.success { background: #dcfce7 !important; color: #166534 !important; }\\n" +
+				"body[data-unified-theme='light'] .badge.info { background: #dbeafe !important; color: #1e3a8a !important; }\\n" +
+				"body[data-unified-theme='light'] .badge.warning { background: #fef3c7 !important; color: #854d0e !important; }\\n" +
+				"body[data-unified-theme='light'] .badge.error { background: #fee2e2 !important; color: #991b1b !important; }\\n" +
+				"body[data-unified-theme='light'] .stat-card h3, body[data-unified-theme='light'] [class*='stat'] h3, body[data-unified-theme='light'] .test-meta { color: #475569 !important; }\\n" +
+				"body[data-unified-theme='light'] .data-table, body[data-unified-theme='light'] .data-table tbody tr, body[data-unified-theme='light'] .data-table thead tr { background: rgba(255, 255, 255, 0.98) !important; }\\n" +
+				"body[data-unified-theme='light'] .data-table th { color: #334155 !important; background: rgba(241, 245, 249, 0.95) !important; border-bottom-color: rgba(148, 163, 184, 0.35) !important; }\\n" +
+				"body[data-unified-theme='light'] .data-table td, body[data-unified-theme='light'] .data-table td *, body[data-unified-theme='light'] .data-table .test-name, body[data-unified-theme='light'] .data-table .test-meta, body[data-unified-theme='light'] .data-table .status-badge, body[data-unified-theme='light'] .data-table a, body[data-unified-theme='light'] .data-table button { color: #0f172a !important; }\\n" +
+				"body[data-unified-theme='light'] .data-table tbody tr:hover { background: rgba(226, 232, 240, 0.65) !important; }\\n" +
+				"body[data-unified-theme='light'] .data-table td { border-bottom-color: rgba(148, 163, 184, 0.25) !important; }\\n" +
+				"body[data-unified-theme='light'] .stat-card .value, body[data-unified-theme='light'] [class*='stat'] .value { color: #0f172a !important; }\\n" +
+				"body[data-unified-theme='dark'] .tab-content [style*='background: white'], body[data-unified-theme='dark'] .tab-content [style*='background:white'], body[data-unified-theme='dark'] .tab-content [style*='background: #fafafa'], body[data-unified-theme='dark'] .tab-content [style*='background:#fafafa'], body[data-unified-theme='dark'] .tab-content [style*='background: #f9fafb'], body[data-unified-theme='dark'] .tab-content [style*='background:#f9fafb'], body[data-unified-theme='dark'] .tab-content [style*='background: #eff6ff'], body[data-unified-theme='dark'] .tab-content [style*='background:#eff6ff'], body[data-unified-theme='dark'] .tab-content [style*='background: #f0fdf4'], body[data-unified-theme='dark'] .tab-content [style*='background:#f0fdf4'], body[data-unified-theme='dark'] .tab-content [style*='background: #dbeafe'], body[data-unified-theme='dark'] .tab-content [style*='background:#dbeafe'], body[data-unified-theme='dark'] .tab-content [style*='background: #bfdbfe'], body[data-unified-theme='dark'] .tab-content [style*='background:#bfdbfe'] { background: rgba(15, 23, 42, 0.82) !important; border-color: rgba(148, 163, 184, 0.3) !important; }\\n" +
+				"body[data-unified-theme='dark'] .tab-content [style*='color: #1e40af'], body[data-unified-theme='dark'] .tab-content [style*='color:#1e40af'], body[data-unified-theme='dark'] .tab-content [style*='color: #1e3a8a'], body[data-unified-theme='dark'] .tab-content [style*='color:#1e3a8a'], body[data-unified-theme='dark'] .tab-content [style*='color: #1d4ed8'], body[data-unified-theme='dark'] .tab-content [style*='color:#1d4ed8'] { color: #bfdbfe !important; }\\n" +
+				"body[data-unified-theme='dark'] .tab-content [style*='background: #dcfce7'], body[data-unified-theme='dark'] .tab-content [style*='background:#dcfce7'], body[data-unified-theme='dark'] .tab-content [style*='background: #fefce8'], body[data-unified-theme='dark'] .tab-content [style*='background:#fefce8'], body[data-unified-theme='dark'] .tab-content [style*='background: #fffbeb'], body[data-unified-theme='dark'] .tab-content [style*='background:#fffbeb'] { background: rgba(30, 41, 59, 0.9) !important; border-color: rgba(148, 163, 184, 0.38) !important; }\\n" +
+				"body[data-unified-theme='dark'] .tab-content [style*='background: #fef2f2'], body[data-unified-theme='dark'] .tab-content [style*='background:#fef2f2'] { background: rgba(69, 10, 10, 0.72) !important; border-left-color: #ef4444 !important; }\\n" +
+				"body[data-unified-theme='dark'] .tab-content [style*='background: #fee2e2'], body[data-unified-theme='dark'] .tab-content [style*='background:#fee2e2'], body[data-unified-theme='dark'] .tab-content [style*='background: #fecaca'], body[data-unified-theme='dark'] .tab-content [style*='background:#fecaca'] { background: rgba(127, 29, 29, 0.55) !important; border-color: rgba(148, 163, 184, 0.35) !important; }\\n" +
+				"body[data-unified-theme='dark'] .tab-content [style*='background: #d1fae5'], body[data-unified-theme='dark'] .tab-content [style*='background:#d1fae5'] { background: rgba(6, 78, 59, 0.6) !important; border-color: rgba(148, 163, 184, 0.35) !important; }\\n" +
+				"body[data-unified-theme='dark'] .tab-content [style*='background: #fef3c7'], body[data-unified-theme='dark'] .tab-content [style*='background:#fef3c7'] { background: rgba(113, 63, 18, 0.65) !important; border-color: rgba(148, 163, 184, 0.35) !important; }\\n" +
+				"body[data-unified-theme='dark'] .tab-content [style*='background: #e5e7eb'], body[data-unified-theme='dark'] .tab-content [style*='background:#e5e7eb'], body[data-unified-theme='dark'] .tab-content [style*='background: #f3f4f6'], body[data-unified-theme='dark'] .tab-content [style*='background:#f3f4f6'] { background: rgba(51, 65, 85, 0.85) !important; border-color: rgba(148, 163, 184, 0.35) !important; }\\n" +
+				"body[data-unified-theme='dark'] .data-table .tag-badge, body[data-unified-theme='dark'] .tab-content .tag-badge { background: rgba(30, 58, 138, 0.35) !important; color: #bfdbfe !important; border-color: rgba(96, 165, 250, 0.45) !important; }\\n" +
+				"body[data-unified-theme='dark'] .api-details-container { background: rgba(15, 23, 42, 0.9) !important; border-top-color: rgba(248, 113, 113, 0.35) !important; }\\n" +
+				"body[data-unified-theme='dark'] .api-detail-item { background: rgba(30, 41, 59, 0.92) !important; border-left-color: #ef4444 !important; }\\n" +
+				"body[data-unified-theme='dark'] .api-detail-item.success { border-left-color: #10b981 !important; }\\n" +
+				"body[data-unified-theme='dark'] .api-detail-item [style*='color: #374151'], body[data-unified-theme='dark'] .api-detail-item [style*='color:#374151'] { color: #e2e8f0 !important; }\\n" +
+				"body[data-unified-theme='dark'] .api-detail-item [style*='color: #dc2626'], body[data-unified-theme='dark'] .api-detail-item [style*='color:#dc2626'] { color: #fca5a5 !important; }\\n" +
+				"body[data-unified-theme='dark'] .api-detail-item [style*='color: #9ca3af'], body[data-unified-theme='dark'] .api-detail-item [style*='color:#9ca3af'] { color: #cbd5e1 !important; }\\n" +
+				"body[data-unified-theme='dark'] [id^='testSteps'] [style*='background: #dcfce7'], body[data-unified-theme='dark'] [id^='testSteps'] [style*='background:#dcfce7'], body[data-unified-theme='dark'] [id^='testSteps'] [style*='background: #fefce8'], body[data-unified-theme='dark'] [id^='testSteps'] [style*='background:#fefce8'] { background: rgba(30, 41, 59, 0.92) !important; }\\n" +
+				"body[data-unified-theme='dark'] [id^='testSteps'] summary, body[data-unified-theme='dark'] [id^='testSteps'] summary span, body[data-unified-theme='dark'] [id^='testSteps'] .expand-icon, body[data-unified-theme='dark'] [id^='testSteps'] [style*='font-weight: 600'] { color: #e2e8f0 !important; }\\n" +
+				// The embedded report's own stylesheet has a global, non-theme-aware rule (details summary:hover, forcing
+				// background #f3f4f6 with !important) that wins over any dark-mode text-color override on hover (near-white
+				// text landing on a light-gray background) everywhere except the tabs that already carry their own more
+				// specific #skippedTab/#failedTab hover rules, so give it a dark-mode counterpart with enough specificity to win.
+				"body[data-unified-theme='dark'] .tab-content details summary:hover { background: rgba(51, 65, 85, 0.85) !important; color: #f8fafc !important; }\\n" +
+				"body[data-unified-theme='dark'] .tab-content [style*='background: #fef2f2'] h3, body[data-unified-theme='dark'] .tab-content [style*='background:#fef2f2'] h3 { color: #fecaca !important; }\\n" +
+				"body[data-unified-theme='dark'] .tab-content [style*='color: #'], body[data-unified-theme='dark'] .tab-content [style*='color:#'] { color: #e2e8f0 !important; }\\n" +
+				"body[data-unified-theme='dark'] .tab-content [style*='font-family: monospace'] { color: #cbd5e1 !important; }\\n" +
+				"body[data-unified-theme='dark'] #failedTab details, body[data-unified-theme='dark'] #failedTab [data-search-text], body[data-unified-theme='dark'] #failedTab .test-row { background: rgba(15, 23, 42, 0.86) !important; border-color: rgba(248, 113, 113, 0.38) !important; }\\n" +
+				"body[data-unified-theme='dark'] #failedTab summary, body[data-unified-theme='dark'] #failedTab summary *, body[data-unified-theme='dark'] #failedTab [style*='color: #'], body[data-unified-theme='dark'] #failedTab [style*='color:#'] { color: #e2e8f0 !important; }\\n" +
+				// A plain element selector (not dependent on matching the literal inline style text) is needed here for
+				// the same reason as #skippedTab summary: the embedded report's onmouseover/onmouseout handlers rewrite
+				// summary.style.background via JS, and browsers re-serialize that to rgb(...) instead of the original
+				// hex color, which silently breaks the attribute-based style-text override the moment the mouse leaves.
+				"body[data-unified-theme='dark'] #failedTab summary { background: rgba(127, 29, 29, 0.5) !important; }\\n" +
+				"body[data-unified-theme='dark'] #failedTab summary:hover, body[data-unified-theme='dark'] #failedTab details:hover > summary, body[data-unified-theme='dark'] #failedTab [data-search-text]:hover { background: rgba(51, 65, 85, 0.78) !important; color: #f8fafc !important; }\\n" +
+				"body[data-unified-theme='dark'] #failedTab [style*='background: #fef2f2'], body[data-unified-theme='dark'] #failedTab [style*='background:#fef2f2'], body[data-unified-theme='dark'] #failedTab [style*='background: #fee2e2'], body[data-unified-theme='dark'] #failedTab [style*='background:#fee2e2'] { background: rgba(69, 10, 10, 0.78) !important; }\\n" +
+				"body[data-unified-theme='dark'] #skippedTab details, body[data-unified-theme='dark'] #skippedTab [data-search-text], body[data-unified-theme='dark'] #skippedTab .test-row { background: rgba(30, 58, 138, 0.45) !important; border-color: rgba(96, 165, 250, 0.35) !important; }\\n" +
+				"body[data-unified-theme='dark'] #skippedTab summary, body[data-unified-theme='dark'] #skippedTab summary *, body[data-unified-theme='dark'] #skippedTab [style*='color: #'], body[data-unified-theme='dark'] #skippedTab [style*='color:#'] { color: #e2e8f0 !important; }\\n" +
+				// A plain element selector (not dependent on matching the literal inline style text) is needed here because
+				// the embedded report's onmouseover/onmouseout handlers rewrite summary.style.background via JS, and browsers
+				// re-serialize that to rgb(...) instead of the original hex color, which silently breaks the
+				// attribute-based style-text override the moment the mouse leaves.
+				"body[data-unified-theme='dark'] #skippedTab summary { background: rgba(30, 58, 138, 0.5) !important; }\\n" +
+				"body[data-unified-theme='dark'] #skippedTab summary:hover, body[data-unified-theme='dark'] #skippedTab details:hover > summary, body[data-unified-theme='dark'] #skippedTab [data-search-text]:hover { background: rgba(37, 99, 235, 0.4) !important; color: #f8fafc !important; }\\n" +
+				"body[data-unified-theme='dark'] #skippedTab [style*='background: #dbeafe'], body[data-unified-theme='dark'] #skippedTab [style*='background:#dbeafe'], body[data-unified-theme='dark'] #skippedTab [style*='background: #bfdbfe'], body[data-unified-theme='dark'] #skippedTab [style*='background:#bfdbfe'], body[data-unified-theme='dark'] #skippedTab [style*='background: #eff6ff'], body[data-unified-theme='dark'] #skippedTab [style*='background:#eff6ff'] { background: rgba(30, 58, 138, 0.5) !important; }\\n" +
+				"body[data-unified-theme='light'] #failedTab details, body[data-unified-theme='light'] #failedTab [data-search-text], body[data-unified-theme='light'] #failedTab .test-row { background: rgba(255, 255, 255, 0.96) !important; border-color: rgba(239, 68, 68, 0.35) !important; }\\n" +
+				"body[data-unified-theme='light'] #failedTab summary, body[data-unified-theme='light'] #failedTab summary *, body[data-unified-theme='light'] #failedTab [style*='color: #e2e8f0'], body[data-unified-theme='light'] #failedTab [style*='color:#e2e8f0'], body[data-unified-theme='light'] #failedTab [style*='color: #f8fafc'], body[data-unified-theme='light'] #failedTab [style*='color:#f8fafc'], body[data-unified-theme='light'] #failedTab [style*='color: #cbd5e1'], body[data-unified-theme='light'] #failedTab [style*='color:#cbd5e1'] { color: #0f172a !important; }\\n" +
+				"body[data-unified-theme='light'] #failedTab summary:hover, body[data-unified-theme='light'] #failedTab details:hover > summary, body[data-unified-theme='light'] #failedTab [data-search-text]:hover { background: rgba(254, 226, 226, 0.92) !important; color: #111827 !important; }\\n" +
+				"body[data-unified-theme='light'] #failedTab [style*='background: #fef2f2'], body[data-unified-theme='light'] #failedTab [style*='background:#fef2f2'], body[data-unified-theme='light'] #failedTab [style*='background: #fee2e2'], body[data-unified-theme='light'] #failedTab [style*='background:#fee2e2'] { background: rgba(254, 242, 242, 0.96) !important; }\\n" +
+				"body[data-unified-theme='light'] .tab-content [style*='background: linear-gradient(135deg, #4b4e86'], body[data-unified-theme='light'] .tab-content [style*='background:linear-gradient(135deg, #4b4e86'] { background: linear-gradient(135deg, #eaf2ff 0%, #dbeafe 100%) !important; border: 1px solid rgba(148, 163, 184, 0.35) !important; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08) !important; }\\n" +
+				"body[data-unified-theme='light'] .tab-content [style*='background: linear-gradient(135deg, #4b4e86'] *, body[data-unified-theme='light'] .tab-content [style*='background:linear-gradient(135deg, #4b4e86'] * { color: #0f172a !important; text-shadow: none !important; }\\n" +
+				"body[data-unified-theme='light'] .tab-content [style*='background: rgba(255, 255, 255, 0.1)'], body[data-unified-theme='light'] .tab-content [style*='background:rgba(255, 255, 255, 0.1)'] { background: rgba(255, 255, 255, 0.94) !important; border: 1px solid rgba(148, 163, 184, 0.3) !important; }\\n" +
+				"body[data-unified-theme='light'] .tab-content [style*='background: rgba(34, 197, 94, 0.15)'], body[data-unified-theme='light'] .tab-content [style*='background:rgba(34, 197, 94, 0.15)'] { background: rgba(220, 252, 231, 0.72) !important; }\\n" +
+				"body[data-unified-theme='light'] .tab-content [style*='background: rgba(59, 130, 246, 0.15)'], body[data-unified-theme='light'] .tab-content [style*='background:rgba(59, 130, 246, 0.15)'] { background: rgba(219, 234, 254, 0.78) !important; }\\n" +
+				"body[data-unified-theme='light'] .tab-content h3[style*='color: white'], body[data-unified-theme='light'] .tab-content h3[style*='color:white'], body[data-unified-theme='light'] .tab-content span[style*='color: white'], body[data-unified-theme='light'] .tab-content span[style*='color:white'] { color: #0f172a !important; }\\n" +
+				"body[data-unified-theme='light'] .tab-content [style*='background: #fef2f2'] h3, body[data-unified-theme='light'] .tab-content [style*='background:#fef2f2'] h3 { color: #b91c1c !important; }\\n" +
+				"body[data-unified-theme='light'] .tab-content [style*='background: rgba(15, 23, 42'], body[data-unified-theme='light'] .tab-content [style*='background:rgba(15, 23, 42'], body[data-unified-theme='light'] .tab-content [style*='background: #0f172a'], body[data-unified-theme='light'] .tab-content [style*='background:#0f172a'] { background: rgba(255, 255, 255, 0.96) !important; border-color: rgba(148, 163, 184, 0.28) !important; }\\n" +
+				"body[data-unified-theme='light'] .tab-content [style*='color: #'], body[data-unified-theme='light'] .tab-content [style*='color:#'] { color: #0f172a !important; }\\n" +
+				"body[data-unified-theme='light'] .tab-content [style*='background: #000000'], body[data-unified-theme='light'] .tab-content [style*='background:#000000'], body[data-unified-theme='light'] .tab-content [style*='background: #111827'], body[data-unified-theme='light'] .tab-content [style*='background:#111827'] { color: #f8fafc !important; -webkit-text-fill-color: #f8fafc !important; }\\n" +
+				"body[data-unified-theme='light'] .tab-content .api-method.post, body[data-unified-theme='light'] .tab-content .method-badge.post { color: #f8fafc !important; -webkit-text-fill-color: #f8fafc !important; }";
+		}
+
+		function sanitizeEmbeddedHtml(htmlContent) {
+			if (!htmlContent) return htmlContent;
+
+			let sanitized = htmlContent;
+			// Replace direct file:// references that trigger unique-origin frame navigation errors.
+			sanitized = sanitized.split('file:///').join('about:blank#file-blocked/');
+			return sanitized;
+		}
+
+		function injectUnifiedNeonBridge(htmlContent) {
+			if (!htmlContent || htmlContent.indexOf('id="tw-unified-bridge-style"') !== -1) return htmlContent;
+
+			const bridgeStyle = '<style id="tw-unified-bridge-style">' + getUnifiedBridgeCss() + '</style>';
+			const lower = htmlContent.toLowerCase();
+			const idx = lower.indexOf('</head>');
+			if (idx !== -1) {
+				return htmlContent.slice(0, idx) + bridgeStyle + htmlContent.slice(idx);
+			}
+
+			return bridgeStyle + htmlContent;
+		}
+
+		function applyThemeToFrame(frame, theme) {
+			if (!frame || frame.tagName !== 'IFRAME') return;
+			try {
+				const doc = frame.contentDocument;
+				if (doc && doc.body) {
+					doc.body.setAttribute('data-unified-theme', theme);
+				}
+			} catch (e) {
+				// Ignore cross-document timing issues.
+			}
+		}
+
+		function applyThemeToEmbeddedFrames(theme) {
+			document.querySelectorAll('iframe.iframe-content').forEach((frame) => {
+				applyThemeToFrame(frame, theme);
+				setTimeout(() => applyThemeToFrame(frame, theme), 120);
+				setTimeout(() => applyThemeToFrame(frame, theme), 400);
+			});
+		}
+
         // Helper function to decode base64 with UTF-8 support
         function base64ToUtf8(base64) {
             const binaryString = atob(base64);
@@ -541,6 +911,7 @@ function generateUnifiedReport() {
             
             const frame = document.getElementById(tabName + 'Frame');
             if (!frame || frame.tagName !== 'IFRAME') return;
+			frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads');
             
             try {
                 const base64Data = dataElement.textContent;
@@ -555,16 +926,23 @@ function generateUnifiedReport() {
                     return;
                 }
                 
+				const safeHtmlContent = sanitizeEmbeddedHtml(htmlContent);
+				const themedHtmlContent = injectUnifiedNeonBridge(safeHtmlContent);
+				const applyOnLoad = function() {
+					applyThemeToFrame(frame, getCurrentUnifiedTheme());
+				};
+				frame.addEventListener('load', applyOnLoad, { once: true });
+                
                 // Use srcdoc instead of blob URL for better compatibility and security
                 // srcdoc directly sets the iframe content without needing blob URLs
                 try {
-                    frame.srcdoc = htmlContent;
+					frame.srcdoc = themedHtmlContent;
                     loadedReports.add(tabName);
                     console.log('✅ ' + tabName.toUpperCase() + ' Report loaded via srcdoc');
                 } catch (srcdocError) {
                     // Fallback to blob URL if srcdoc fails
                     try {
-                        const blob = new Blob([htmlContent], { type: 'text/html; charset=utf-8' });
+						const blob = new Blob([themedHtmlContent], { type: 'text/html; charset=utf-8' });
                         if (!blob || blob.size === 0) {
                             console.error('❌ Invalid blob created for ' + tabName.toUpperCase() + ' report');
                             return;
@@ -582,6 +960,8 @@ function generateUnifiedReport() {
                         console.error('❌ Failed to load ' + tabName.toUpperCase() + ' Report (both srcdoc and blob failed):', blobError);
                     }
                 }
+
+				setTimeout(() => applyThemeToFrame(frame, getCurrentUnifiedTheme()), 120);
             } catch (error) {
                 console.error('❌ Failed to load ' + tabName.toUpperCase() + ' Report:', error);
             }
@@ -620,10 +1000,7 @@ function generateUnifiedReport() {
             // Activate clicked button
             event.target.closest('.main-tab').classList.add('active');
         }
-    </script>
-    <footer style="text-align: center; padding: 10px; font-size: 9px; color: #9ca3af; margin-top: 20px;">
-        <a href="mailto:frank.ungun@gmail.com" style="color: #9ca3af; text-decoration: none;">All rights reserved © 2025</a>
-    </footer>
+	</script>
 </body>
 </html>
     `;
