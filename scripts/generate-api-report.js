@@ -480,6 +480,17 @@ function generateAPIInsights(currentStats, history, logs) {
 	return insights;
 }
 
+// A test counts as failed when Playwright says so (testStatus, written by the
+// fixture), or - for older logs without testStatus - when an HTTP call failed.
+// HTTP-only detection misses assertion failures against a healthy 200 response.
+const FAILED_TEST_STATUSES = new Set(["failed", "timedOut", "interrupted"]);
+function isFailedLog(log) {
+	if (log.testStatus) {
+		return FAILED_TEST_STATUSES.has(log.testStatus) || (log.failedApis && log.failedApis.length > 0);
+	}
+	return Boolean(log.failedApis && log.failedApis.length > 0);
+}
+
 // Calculate statistics
 function calculateStats(logs) {
 	const stats = {
@@ -510,11 +521,13 @@ function calculateStats(logs) {
 		stats.slowApis += slowCount;
 
 		// Track failed tests
-		if (log.failedApis.length > 0) {
+		if (isFailedLog(log)) {
 			stats.failedTests.push({
 				testName: log.testName,
 				failedCount: log.failedApis.length,
 				failedApis: log.failedApis,
+				testStatus: log.testStatus,
+				testError: log.testError,
 			});
 		}
 	});
@@ -1526,7 +1539,7 @@ function generateHtmlReport(
 									stats.failedTests.length > 0
 										? `
                 <div style="background: #fef2f2; border-left: 3px solid #ef4444; padding: 12px 15px; border-radius: 6px; margin-bottom: 15px;">
-                    <h3 style="color: #dc2626; margin-bottom: 8px; font-size: 13px;">⚠️ ${Math.min(5, stats.failedTests.length)} Test${Math.min(5, stats.failedTests.length) > 1 ? "s" : ""} with Most Failures</h3>
+                    <h3 style="color: #dc2626; margin-bottom: 8px; font-size: 13px;">⚠️ ${stats.failedTests.length} failed test${stats.failedTests.length > 1 ? "s" : ""}${stats.failedTests.length > 5 ? " (top 5 shown)" : ""}</h3>
                     <div style="display: flex; flex-direction: column; gap: 6px;">
                         ${stats.failedTests
 													.sort((a, b) => b.failedCount - a.failedCount)
@@ -1535,7 +1548,7 @@ function generateHtmlReport(
 														(test) => `
                             <div style="background: white; padding: 8px 10px; border-radius: 4px;">
                                 <div style="font-weight: 600; color: #374151; margin-bottom: 2px; font-size: 11px;">${test.testName}</div>
-                                <div style="color: #dc2626; font-size: 10px;">${test.failedCount} API call${test.failedCount > 1 ? "s" : ""} failed</div>
+                                <div style="color: #dc2626; font-size: 10px;">${test.failedCount > 0 ? `${test.failedCount} API call${test.failedCount > 1 ? "s" : ""} failed` : "Test failed (assertion/timeout) - HTTP calls succeeded"}</div>
                             </div>
                         `
 													)
@@ -1547,7 +1560,7 @@ function generateHtmlReport(
 										: `
                 <div style="background: #f0fdf4; border-left: 3px solid #10b981; padding: 12px 15px; border-radius: 6px; margin-bottom: 15px;">
                     <h3 style="color: #16a34a; margin: 0; font-size: 13px;">✅ All Tests Passed!</h3>
-                    <p style="color: #6b7280; margin-top: 6px; margin-bottom: 0; font-size: 11px;">No API failures detected in this test run.</p>
+                    <p style="color: #6b7280; margin-top: 6px; margin-bottom: 0; font-size: 11px;">No API or test failures detected in this test run.</p>
                 </div>
                 `
 								}
@@ -2142,7 +2155,7 @@ function generateHtmlReport(
                     <tbody>
                         ${logs
 													.map((log, testIndex) => {
-														const status = log.failedApis.length > 0 ? "failed" : "passed";
+														const status = isFailedLog(log) ? "failed" : "passed";
 														const searchText = (
 															log.testName +
 															" " +
@@ -2171,6 +2184,11 @@ function generateHtmlReport(
                             <tr id="testDetails${testIndex}" style="display: none;">
                                 <td colspan="8" class="api-details-cell">
                                     <div class="api-details-container">
+                                        ${
+																					log.testError
+																						? `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:8px 10px;margin-bottom:10px;font-size:11px;"><strong style="color:#dc2626;">❌ Test ${log.testStatus || "failed"}:</strong><pre style="white-space:pre-wrap;margin:6px 0 0;color:#7f1d1d;">${String(log.testError).replace(/&/g, "&amp;").replace(/</g, "&lt;")}</pre></div>`
+																						: ""
+																				}
                                         ${
 																					log.failedApis.length > 0
 																						? `
