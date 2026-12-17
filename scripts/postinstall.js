@@ -149,9 +149,14 @@ if (!fs.existsSync(configPath)) {
 		console.log("   ℹ️  Config already exists: report-config.json");
 	}
 
-	// Add scripts to project's package.json if they don't exist
+	// Rewriting the host project's package.json on every install dirties its working tree (and
+	// reformats the file), so it is opt-in: run the install with TRACEWAVE_ADD_SCRIPTS=1 to add the scripts.
 	const projectPackageJsonPath = path.join(projectRoot, "package.json");
-	if (fs.existsSync(projectPackageJsonPath)) {
+	const addScripts = process.env.TRACEWAVE_ADD_SCRIPTS === "1";
+	if (!addScripts) {
+		console.log("   ℹ️  Skipped adding scripts to package.json (set TRACEWAVE_ADD_SCRIPTS=1 to add them)");
+	}
+	if (addScripts && fs.existsSync(projectPackageJsonPath)) {
 		try {
 			const projectPackageJson = JSON.parse(fs.readFileSync(projectPackageJsonPath, "utf8"));
 			const scriptsToAdd = {
