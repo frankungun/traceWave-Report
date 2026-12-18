@@ -49,7 +49,7 @@ const ICON_PATHS = {
 	history: "<circle cx='12' cy='12' r='10'/><path d='M12 6v6l4 2'/>",
 	trends: "<path d='M3 17l6-6 4 4 8-8M15 7h6v6'/>",
 	slow: "<circle cx='12' cy='13' r='8'/><path d='M12 9v4l2 2M9 2h6'/>",
-	performance: "<path d='M12 14l4-4M3.3 17a10 10 0 1 1 17.4 0'/>",
+	performance: "<circle cx='12' cy='12' r='9'/><path d='M12 12l4-4M12 5.5v1.5M5.5 12H7M18.5 12H17'/>",
 	list: "<path d='M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01'/>",
 	ui: "<rect x='3' y='4' width='18' height='14' rx='2'/><path d='M8 22h8M12 18v4'/>",
 	api: "<path d='M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16'/>",

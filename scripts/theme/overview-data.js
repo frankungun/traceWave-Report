@@ -71,7 +71,7 @@ function lineChart({ labels, series, unit, yMin, yMax, fmt }) {
 	const n = Math.max(labels.length, 1);
 	const x = (i) => padL + (n === 1 ? (W - padL - padR) / 2 : (i / (n - 1)) * (W - padL - padR));
 	const y = (v) => padT + (1 - (v - lo) / span) * (H - padT - padB);
-	let svg = `<svg class="ov-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img">`;
+	let svg = `<svg class="ov-chart" viewBox="0 0 ${W} ${H}" role="img">`;
 	for (let g = 0; g <= 3; g++) {
 		const val = lo + (span * g) / 3;
 		const gy = y(val);
@@ -149,7 +149,11 @@ function buildOverviewUnsafe({ hasUI, hasAPI, uiHistoryPath, apiHistoryPath, his
 		(log) => !tests.some((t) => t.name && String(log.testName || "").endsWith(t.name))
 	);
 	const failedUiCount = uiTests.filter((t) => t.status === "failed").length;
-	const failedApiCount = apiTests.filter((t) => t.status === "failed").length + extraFailedLogs.length;
+	const failedApiTestCount = apiTests.filter((t) => t.status === "failed").length;
+	const failedApiCount = failedApiTestCount + extraFailedLogs.length;
+	// Failed API *tests* (assertion failures) are listed in the UI report's Failed Tests tab; the API report's
+	// Failed tab only lists failed HTTP calls. Send the user to the tab that actually shows what failed.
+	const apiFailedLink = failedApiTestCount > 0 ? "ui-failed" : "api-failed";
 
 	// Security: only entries recorded during the current run window.
 	const winStart = (summary.start || 0) - 60_000;
@@ -189,8 +193,8 @@ function buildOverviewUnsafe({ hasUI, hasAPI, uiHistoryPath, apiHistoryPath, his
 		? pct(apiStats.passed, apiStats.executed)
 		: pct(apiOnlyLogs.length - failedLogs.length, apiOnlyLogs.length);
 	rows.push({
-		link: hasAPI && apiRate !== null ? (failedApiCount > 0 ? "api-failed" : "api-all") : null,
-		linkHint: failedApiCount > 0 ? "Open the failed API tests" : "Open all API tests",
+		link: hasAPI && apiRate !== null ? (failedApiCount > 0 ? apiFailedLink : "api-all") : null,
+		linkHint: failedApiCount > 0 ? (failedApiTestCount > 0 ? "Open the failed API tests (Failed Tests tab)" : "Open the failed API calls") : "Open all API tests",
 		label: "API Tests",
 		value: fmtPct(apiRate),
 		kind: apiRate === null ? "na" : (apiStats ? apiStats.failed : failedLogs.length) > 0 ? "fail" : "ok",
@@ -200,8 +204,8 @@ function buildOverviewUnsafe({ hasUI, hasAPI, uiHistoryPath, apiHistoryPath, his
 		link: "security",
 		linkHint: "Open the Security findings",
 		label: "Security",
-		value: secFail > 0 ? `${secFail} failed${secWarn ? `, ${secWarn} warn` : ""}` : secWarn > 0 ? `${secWarn} warning${secWarn > 1 ? "s" : ""}` : inWindow.length ? "No Findings" : "n/a",
-		kind: secFail > 0 ? "fail" : secWarn > 0 ? "warn" : inWindow.length ? "ok" : "na",
+		value: secFail > 0 ? `${secFail} failed${secWarn ? `, ${secWarn} warn` : ""}` : secWarn > 0 ? `${secWarn} warning${secWarn > 1 ? "s" : ""}` : "100%",
+		kind: secFail > 0 ? "fail" : secWarn > 0 ? "warn" : "ok",
 		hint: inWindow.length ? `${inWindow.length} security checks recorded in this run` : "No security data in this run",
 	});
 	rows.push({
@@ -272,7 +276,7 @@ function buildOverviewUnsafe({ hasUI, hasAPI, uiHistoryPath, apiHistoryPath, his
 				<div class="ov-readiness-main">
 					${
 						needsReview
-							? `<button type="button" class="ov-status review" ${target ? `onclick="twGo('${target === "ui" ? "ui-failed" : target === "api" ? "api-failed" : "security"}')"` : ""} title="${target ? "Open the failed tests" : ""}">${icon("alert")}<span>Review Required</span></button>
+							? `<button type="button" class="ov-status review" ${target ? `onclick="twGo('${target === "ui" ? "ui-failed" : target === "api" ? apiFailedLink : "security"}')"` : ""} title="${target ? "Open the failed tests" : ""}">${icon("alert")}<span>Review Required</span></button>
 					<p class="ov-sub">${reviewText}</p>`
 							: `<div class="ov-status ready">${icon("check")}<span>Ready for Release</span></div>
 					<p class="ov-sub">All executed tests passed.</p>`
@@ -592,7 +596,7 @@ const INS_ICONS = {
 	clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
 };
 function insIcon(name, size = 18) {
-	return `<svg class="ins-svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${INS_ICONS[name] || INS_ICONS.info}</svg>`;
+	return `<svg class="ins-svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${INS_ICONS[name] || INS_ICONS.info}</svg>`;
 }
 function insIconFor(insight) {
 	const t = String(insight.title || "").toLowerCase();
@@ -742,6 +746,454 @@ const insightsCss = `
 `;
 const insightsPanel = safely(insightsPanelUnsafe, () => "", "Insights panel");
 
+
+// ---------- API report Overview (cockpit style) ----------
+function apiOverviewUnsafe({ stats, aiInsights, groupedFailedApis, formatDuration }) {
+	const fmt = typeof formatDuration === "function" ? formatDuration : (ms) => `${Math.round(ms)}ms`;
+	const failedTests = Array.isArray(stats?.failedTests) ? stats.failedTests : [];
+	const totalApis = stats?.totalApis || 0;
+	const httpRate = totalApis > 0 ? (stats.totalSuccessful / totalApis) * 100 : null;
+	const needsReview = failedTests.length > 0 || (stats?.totalFailed || 0) > 0;
+	const reviewText = failedTests.length
+		? `${failedTests.length} failed test${failedTests.length > 1 ? "s require" : " requires"} attention${(stats.totalFailed || 0) === 0 ? " despite successful HTTP calls" : ""}.`
+		: (stats?.totalFailed || 0) > 0
+			? `${stats.totalFailed} failed HTTP call${stats.totalFailed > 1 ? "s" : ""} need attention.`
+			: "All executed API tests and HTTP calls passed.";
+	const ico = (name, cls = "") => `<span class="kp-icon ${cls}">${insIcon(name, 22)}</span>`;
+	const goAttr = (target, hint) =>
+		target ? ` class="ao-link" role="link" tabindex="0" title="${esc(hint)}" onclick="twApiGo('${target}')" onkeydown="if(event.key==='Enter')twApiGo('${target}')"` : "";
+	const rowHtml = (label, value, tone, icon, target, hint) =>
+		`<li${goAttr(target, hint)}><span class="ao-row-l">${insIcon(icon, 15)}${esc(label)}</span><span class="ao-row-v ${tone}">${esc(value)}${target ? " ›" : ""}</span></li>`;
+	const slow = stats?.slowApis || 0;
+	const readiness = `<section class="th-card ao-ready">
+<div class="ao-ready-main">
+	<h3>Release Readiness</h3>
+	<div${needsReview ? goAttr(failedTests.length ? "table" : "tab:failedApis", failedTests.length ? "Go to the failed test assertions" : "Open the failed API calls").replace('class="ao-link"', 'class="ov-statusline review ao-link"') : ' class="ov-statusline ready"'}>${insIcon(needsReview ? "alert" : "check", 20)}<span>${needsReview ? "Review Required" : "Ready for Release"}</span></div>
+	<p class="ao-text">${esc(reviewText)}</p>
+	<p class="ao-note">API calls captured during UI tests are not API test results.</p>
+</div>
+<ul class="ao-rows">
+	${rowHtml("Test Assertions", failedTests.length ? `${failedTests.length} failed` : "All passed", failedTests.length ? "fail" : "pass", failedTests.length ? "alert" : "check", failedTests.length ? "table" : "tab:allTests", failedTests.length ? "Go to the failed test assertions" : "Open all API tests")}
+	${rowHtml("HTTP Calls", httpRate === null ? "n/a" : `${httpRate.toFixed(httpRate === 100 ? 0 : 1)}% success`, (stats?.totalFailed || 0) > 0 ? "fail" : "pass", "check", (stats?.totalFailed || 0) > 0 ? "tab:failedApis" : "tab:allTests", (stats?.totalFailed || 0) > 0 ? "Open the failed API calls" : "Open all API tests")}
+	${rowHtml("Slow APIs", `${slow} detected`, slow > 0 ? "warn" : "pass", "timer", slow > 0 ? "tab:slowApis" : "tab:performance", slow > 0 ? "Open the slow APIs" : "Open the performance tab")}
+</ul>
+</section>`;
+	const card = (icon, tone, value, label, sub) =>
+		`<div class="kp-card">${ico(icon, tone)}<div class="kp-body"><div class="kp-value ${tone === "fail" ? "fail" : ""}">${esc(value)}</div><div class="kp-label">${esc(label)}</div>${sub ? `<div class="kp-sub">${esc(sub)}</div>` : ""}</div></div>`;
+	const failedCalls = stats?.totalFailed || 0;
+	const unique = Array.isArray(groupedFailedApis) ? groupedFailedApis.length : 0;
+	const kpis = `<div class="kp-grid kp-four">
+${card("clipboard", "", stats?.totalTests ?? 0, "Tests Executed")}
+${card("alert", failedTests.length ? "fail" : "pass", failedTests.length, "Failed Tests")}
+${card("info", "", totalApis.toLocaleString("en-US"), "API Calls")}
+${card("check", failedCalls ? "fail" : "pass", httpRate === null ? "n/a" : `${httpRate.toFixed(httpRate === 100 ? 0 : 1)}%`, "HTTP Success", `${(stats?.totalSuccessful || 0).toLocaleString("en-US")} / ${totalApis.toLocaleString("en-US")}`)}
+</div>
+<div class="kp-grid ${unique > 0 ? "kp-four" : "kp-three"}">
+${card("timer", "", fmt(stats?.avgDuration || 0), "Average Response")}
+${card("timer", "", fmt(stats?.maxDuration || 0), "Maximum Duration")}
+${card("timer", slow ? "warn" : "", slow, "Slow APIs (>2 min)")}
+${unique > 0 ? card("alert", "fail", unique, "Unique Failed Endpoints") : ""}
+</div>`;
+	const first = Array.isArray(aiInsights) && aiInsights.length ? aiInsights[0] : null;
+	let health = "";
+	if (first) {
+		const tone = first.type === "success" ? "pass" : first.type === "critical" ? "fail" : first.type === "warning" ? "warn" : "";
+		const label = first.type === "success" ? "Healthy" : first.type === "critical" ? "Critical" : first.type === "warning" ? "Needs Attention" : "Information";
+		const summaryText = insStrip((String(first.message || "").split(" | ")[0] || "")).replace(/\s*[:\-]\s*$/, "");
+		health = `<section class="th-card">
+<div class="th-head"><h3>API Health Status</h3><button type="button" class="th-btn" onclick="switchTab('insights')">View All ${aiInsights.length} Insights →</button></div>
+<div class="th-body">
+	<div class="th-status"><div class="th-state ${tone}">${insIcon(tone === "pass" ? "check" : "alert", 20)}<span>${label}</span></div><div class="th-text">${esc(summaryText)}</div></div>
+	<div class="th-metrics">
+		<div class="th-metric"><div class="th-label">HTTP Failures</div><div><span class="th-big ${failedCalls ? "fail" : "pass"}">${failedCalls}</span></div><div class="th-sub">this run</div></div>
+		<div class="th-metric"><div class="th-label">Request Volume</div><div><span class="th-big">${totalApis.toLocaleString("en-US")}</span></div><div class="th-sub">API calls</div></div>
+		<div class="th-metric"><div class="th-label">Avg. Response</div><div><span class="th-big">${esc(fmt(stats?.avgDuration || 0))}</span></div><div class="th-sub">this run</div></div>
+	</div>
+</div>
+</section>`;
+	}
+	let table = "";
+	if (failedTests.length) {
+		const sorted = [...failedTests].sort((a, b) => (b.failedCount || 0) - (a.failedCount || 0));
+		const shown = sorted.slice(0, 10);
+		const ids = (n) => [...new Set(String(n).match(/BTPDP-\d+/gi) || [])].join(", ") || "—";
+		const scenario = (n) =>
+			String(n)
+				.split(" > ")
+				.pop()
+				.replace(/(^|\s)@\S+/g, " ")
+				.replace(/\s+/g, " ")
+				.trim();
+		const rows = shown
+			.map(
+				(t) =>
+					`<tr class="ao-link" role="link" tabindex="0" title="Show this test in All Tests" onclick="twApiGo('test:${encodeURIComponent(String(t.testName).split(/@\S+\s+/).pop().trim())}')" onkeydown="if(event.key==='Enter')this.click()"><td class="ao-id">${esc(ids(t.testName))}</td><td>${esc(scenario(t.testName))}<div class="ao-why">${t.failedCount > 0 ? `${t.failedCount} API call${t.failedCount > 1 ? "s" : ""} failed` : "Assertion or timeout failure - HTTP calls succeeded"}</div></td><td><span class="ao-fail">${insIcon("alert", 13)}Failed</span></td></tr>`,
+			)
+			.join("");
+		table = `<section class="th-card" id="aoFailedTable">
+<div class="th-head"><h3 class="ao-h-fail">${insIcon("alert", 16)} Failed Test Assertions</h3><span class="ao-count">${failedTests.length}<button type="button" class="th-btn" onclick="twApiGo('ui')">Open in UI Failed Tests →</button></span></div>
+<p class="ao-sub">${(stats?.totalFailed || 0) === 0 ? "HTTP calls succeeded, but test validation failed." : "Tests that failed in this run."}</p>
+<div class="ao-scroll"><table class="data-table ao-table"><thead><tr><th>Test ID</th><th>Test Scenario</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>
+${failedTests.length > shown.length ? `<div class="ao-more">... and ${failedTests.length - shown.length} more</div>` : ""}
+</section>`;
+	}
+	const script = `<script>function twApiGo(t){if(t==='table'){var e=document.getElementById('aoFailedTable');if(e)e.scrollIntoView({behavior:'smooth',block:'start'});return;}if(t==='ui'){if(window.parent&&window.parent.openReportTab){window.parent.openReportTab('ui','failed');}return;}if(t.indexOf('tab:')===0){var n=t.slice(4);if(!document.getElementById(n+'Tab'))n='allTests';switchTab(n);return;}if(t.indexOf('test:')===0){switchTab('allTests');var f=document.getElementById('allTestsFilter');if(f){f.value=decodeURIComponent(t.slice(5));f.dispatchEvent(new Event('input'));}}}</script>`;
+	return `${readiness}${kpis}${health}${table}${script}`;
+}
+
+const apiOverviewCss = `
+.ao-ready{display:flex;gap:24px;align-items:stretch;flex-wrap:wrap;}
+.ao-ready-main{flex:1 1 320px;min-width:0;}
+.ao-ready h3{margin:0 0 8px;font-size:15px;font-weight:600;color:var(--c-text,#1f2937);}
+.ov-statusline{display:inline-flex;align-items:center;gap:8px;font-size:18px;font-weight:600;}
+.ov-statusline.review{color:var(--c-warn,#b45309);} .ov-statusline.ready{color:var(--c-pass,#15803d);}
+.ao-text{margin:6px 0 0;font-size:13px;color:var(--c-text,#1f2937);}
+.ao-note{margin:6px 0 0;font-size:11px;color:var(--c-muted,#64748b);}
+.ao-rows{list-style:none;margin:0;padding:0 0 0 24px;flex:1 1 280px;display:flex;flex-direction:column;justify-content:center;gap:8px;border-left:1px solid var(--c-border,#d8dee6);}
+.ao-rows li{display:flex;justify-content:space-between;gap:12px;font-size:13px;}
+.ao-row-l{display:inline-flex;align-items:center;gap:8px;color:var(--c-text,#1f2937);}
+.ao-row-v{font-weight:600;} .ao-row-v.pass{color:var(--c-pass,#15803d);} .ao-row-v.fail{color:var(--c-fail,#dc2626);} .ao-row-v.warn{color:var(--c-warn,#b45309);}
+.ao-h-fail{display:inline-flex;align-items:center;gap:8px;color:var(--c-text,#1f2937);} .ao-h-fail .ins-svg{color:var(--c-fail,#dc2626);}
+.ao-count{font-size:12px;color:var(--c-muted,#64748b);display:inline-flex;align-items:center;gap:10px;}
+.ao-link{cursor:pointer;} .ao-link:hover .ao-row-l,.ao-statusline.ao-link:hover,.ov-statusline.ao-link:hover{text-decoration:underline;} tr.ao-link:hover td{background:var(--c-surface,#f1f5f9);} .ao-link:focus-visible{outline:2px solid var(--c-accent,#2563eb);outline-offset:2px;}
+.ao-sub{margin:8px 0 6px;font-size:12px;color:var(--c-muted,#64748b);}
+.ao-scroll{overflow-x:auto;}
+.ao-table{width:100%;} .ao-table td,.ao-table th{text-align:left;vertical-align:top;}
+.ao-id{white-space:nowrap;color:var(--c-accent,#2563eb);font-size:12px;}
+.ao-why{font-size:11px;color:var(--c-muted,#64748b);margin-top:2px;}
+.ao-fail{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--c-fail,#dc2626);white-space:nowrap;}
+.ao-more{text-align:center;font-size:11px;color:var(--c-muted,#64748b);padding:6px;}
+@media (max-width:700px){.ao-rows{border-left:0;padding-left:0;border-top:1px solid var(--c-border,#d8dee6);padding-top:10px;}}
+`;
+const apiOverview = safely(apiOverviewUnsafe, () => "", "API overview");
+
+
+// ---------- Trend panels (API Performance Trends, Test Execution History) ----------
+Object.assign(INS_ICONS, {
+	chartCombined: '<path d="M12 16v5M16 14v7M20 10v11"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18v3M8 14v7"/>',
+	network: '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3M12 12V8"/>',
+	chartColumn: '<path d="M3 3v16a2 2 0 0 0 2 2h16M18 17V9M13 17V5M8 17v-3"/>',
+	gauge: '<path d="m12 14 4-4M3.34 19a10 10 0 1 1 17.32 0"/>',
+	history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M12 7v5l4 2"/>',
+	activity: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+	clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+	circleX: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',
+	table: '<path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/>',
+});
+
+function tcChart({ type, values, stack, color }) {
+	const W = 400, H = 84, L = 14, R = 14, T = 8, B = 6;
+	const n = values.length;
+	const x = (i) => (n === 1 ? W / 2 : L + (i * (W - L - R)) / (n - 1));
+	const grid = [0, 1, 2, 3].map((g) => `<line x1="${L - 6}" x2="${W - R + 6}" y1="${T + (g * (H - T - B)) / 3}" y2="${T + (g * (H - T - B)) / 3}" class="tc-grid"/>`).join("");
+	if (type === "bar") {
+		const totals = values.map((_, i) => (stack || [{ values }]).reduce((a, sr) => a + (sr.values[i] || 0), 0));
+		const max = Math.max(...totals, 1);
+		const slot = (W - L - R) / n, bw = Math.min(36, slot * 0.6);
+		const bars = values
+			.map((_, i) => {
+				let y = H - B;
+				return (stack || [{ values, color }])
+					.map((sr) => {
+						const h = ((sr.values[i] || 0) / max) * (H - T - B);
+						y -= h;
+						return h > 0 ? `<rect x="${(L + slot * i + (slot - bw) / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${sr.color}"/>` : "";
+					})
+					.join("");
+			})
+			.join("");
+		return `<svg viewBox="0 0 ${W} ${H}" class="tc-svg" role="img">${grid}${bars}</svg>`;
+	}
+	const min = Math.min(...values), max = Math.max(...values);
+	const span = max - min || Math.abs(max) || 1;
+	const lo = max === min ? min - span : min - span * 0.15, hi = max === min ? max + span : max + span * 0.15;
+	const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+	const pts = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
+	return `<svg viewBox="0 0 ${W} ${H}" class="tc-svg" role="img">${grid}<polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>${values.map((v, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.4" fill="var(--c-card,#fff)" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join("")}</svg>`;
+}
+function tcLabels(labels) {
+	const n = labels.length;
+	const show = n <= 6 ? labels : labels.map((l, i) => (i === 0 || i === n - 1 || i === Math.floor((n - 1) / 2) ? l : ""));
+	return `<div class="tc-x">${show.map((l) => `<span>${esc(l)}</span>`).join("")}</div>`;
+}
+function tcCard({ icon, title, value, tone, right, rightTone, sub, chart, labels }) {
+	return `<div class="tc-card">
+<div class="tc-h">${insIcon(icon, 16)}<span>${esc(title)}</span></div>
+<div class="tc-vrow"><span class="tc-v ${tone || ""}">${esc(value)}</span>${right ? `<span class="tc-r ${rightTone || ""}">${esc(right)}</span>` : ""}</div>
+${sub ? `<div class="tc-s">${esc(sub)}</div>` : ""}
+<div class="tc-chart">${chart}</div>${tcLabels(labels)}
+</div>`;
+}
+function tcPanel({ icon, title, sub, right, cards }) {
+	return `<section class="tc-panel"><div class="tc-top"><span class="tc-top-ico">${insIcon(icon, 20)}</span><div><h3>${esc(title)}</h3><p>${esc(sub)}</p></div><span class="tc-count">${esc(right)}</span></div><div class="tc-grid-cards">${cards.join("")}</div></section>`;
+}
+function tcSectionHead(icon, title, right) {
+	return `<div class="tc-sechead"><span>${insIcon(icon, 18)}<b>${esc(title)}</b></span><span class="tc-count">${esc(right)}</span></div>`;
+}
+const fmtShortDate = (ts) => {
+	const d = new Date(ts);
+	return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+};
+const compactNum = (v) => (v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}K` : String(Math.round(v)));
+const deltaText = (cur, prev, unit = "", pct = false) => {
+	if (prev === undefined || prev === null) return "";
+	if (cur === prev) return "Unchanged";
+	if (pct) {
+		if (!prev) return "";
+		const d = Math.round(((cur - prev) / prev) * 100);
+		return d === 0 ? "Unchanged" : `${d > 0 ? "+" : ""}${d}%`;
+	}
+	const d = Math.round((cur - prev) * 10) / 10;
+	return `${d > 0 ? "+" : ""}${d}${unit}`;
+};
+
+function apiRuns(history) {
+	return (Array.isArray(history) ? history : []).filter((r) => r && r.stats).map((r) => ({
+		ts: r.timestamp,
+		apis: r.stats.totalApis || 0,
+		ok: r.stats.totalSuccessful || 0,
+		bad: r.stats.totalFailed || 0,
+		avg: r.stats.avgDuration || 0,
+		tests: r.stats.totalTests || 0,
+		failedTests: Array.isArray(r.stats.failedTests) ? r.stats.failedTests.length : 0,
+		slow: (Array.isArray(r.logs) ? r.logs : []).reduce((a, l) => a + (l?.successfulApis || []).filter((c) => c.duration > 120000).length, 0),
+	}));
+}
+
+function apiTrendsPanelUnsafe({ history, formatDuration }) {
+	const runs = apiRuns(history);
+	if (runs.length < 2) return "";
+	const fmt = typeof formatDuration === "function" ? formatDuration : (ms) => `${Math.round(ms)}ms`;
+	const labels = runs.map((_, i) => `Run ${i + 1}`);
+	const last = runs[runs.length - 1];
+	const rate = last.apis ? (last.ok / last.apis) * 100 : 0;
+	return tcPanel({
+		icon: "chartCombined",
+		title: "Performance Trends",
+		sub: "Historical API execution metrics",
+		right: `Last ${runs.length} runs`,
+		cards: [
+			tcCard({ icon: "network", title: "API Calls Over Time", value: `~${compactNum(last.apis)}`, sub: "Latest request volume", chart: tcChart({ type: "line", values: runs.map((r) => r.apis), color: "var(--c-accent,#2563eb)" }), labels }),
+			tcCard({ icon: "chartColumn", title: "Successful vs. Failed Calls", value: `${rate.toFixed(rate === 100 ? 0 : 1)}%`, tone: last.bad ? "warn" : "pass", sub: `Latest HTTP success (${last.bad} failed)`, chart: tcChart({ type: "bar", values: runs.map((r) => r.apis), stack: [{ values: runs.map((r) => r.ok), color: "var(--c-pass,#15803d)" }, { values: runs.map((r) => r.bad), color: "var(--c-fail,#dc2626)" }] }), labels }),
+			tcCard({ icon: "timer", title: "Average Execution Time", value: fmt(last.avg), sub: "Average response per run", chart: tcChart({ type: "line", values: runs.map((r) => r.avg), color: "var(--c-accent,#2563eb)" }), labels }),
+			tcCard({ icon: "gauge", title: "Slow API Requests", value: String(last.slow), tone: last.slow ? "warn" : "pass", sub: "Requests exceeding 2 minutes", chart: tcChart({ type: "line", values: runs.map((r) => r.slow), color: "var(--c-pass,#15803d)" }), labels }),
+		],
+	});
+}
+
+function apiHistoryPanelUnsafe({ history, formatDuration, maxRuns }) {
+	const runs = apiRuns(history).slice(-(maxRuns || 10));
+	if (runs.length < 2) return "";
+	const fmt = typeof formatDuration === "function" ? formatDuration : (ms) => `${Math.round(ms)}ms`;
+	const labels = runs.map((r, i) => (i === runs.length - 1 ? "Latest" : fmtShortDate(r.ts)));
+	const last = runs[runs.length - 1], prev = runs[runs.length - 2];
+	const rateOf = (r) => (r.apis ? Math.round((r.ok / r.apis) * 1000) / 10 : 0);
+	return tcPanel({
+		icon: "history",
+		title: "Test Execution History",
+		sub: "Historical API results and execution trends",
+		right: `Last ${runs.length} runs`,
+		cards: [
+			tcCard({ icon: "activity", title: "HTTP Success", value: `${rateOf(last)}%`, tone: rateOf(last) >= 99 ? "pass" : rateOf(last) >= 90 ? "warn" : "fail", right: deltaText(rateOf(last), rateOf(prev), " pts"), chart: tcChart({ type: "line", values: runs.map(rateOf), color: rateOf(last) >= 99 ? "var(--c-pass,#15803d)" : "var(--c-warn,#b45309)" }), labels }),
+			tcCard({ icon: "clock", title: "Average Response", value: fmt(last.avg), right: deltaText(last.avg, prev.avg, "", true), chart: tcChart({ type: "line", values: runs.map((r) => r.avg), color: "var(--c-accent,#2563eb)" }), labels }),
+			tcCard({ icon: "circleX", title: "Failed Tests", value: String(last.failedTests), tone: last.failedTests ? "fail" : "pass", right: deltaText(last.failedTests, prev.failedTests), chart: tcChart({ type: "bar", values: runs.map((r) => r.failedTests), color: "var(--c-fail,#dc2626)" }), labels }),
+			tcCard({ icon: "gauge", title: "Slow APIs", value: String(last.slow), tone: last.slow ? "warn" : "pass", right: deltaText(last.slow, prev.slow), chart: tcChart({ type: "line", values: runs.map((r) => r.slow), color: "var(--c-pass,#15803d)" }), labels }),
+		],
+	});
+}
+
+function uiHistoryPanelUnsafe({ history, formatDuration, maxRuns }) {
+	const runs = (Array.isArray(history) ? history : []).filter((r) => r && r.stats && r.stats.summary).slice(-(maxRuns || 10)).map((r) => ({
+		ts: r.timestamp,
+		tests: r.stats.summary.tests || 0,
+		passed: r.stats.summary.passed || 0,
+		failed: r.stats.summary.failed || 0,
+		duration: r.stats.summary.duration || 0,
+		retries: r.stats.totalRetries || 0,
+	}));
+	if (runs.length < 2) return "";
+	const fmt = typeof formatDuration === "function" ? formatDuration : (ms) => `${(ms / 1000).toFixed(1)}s`;
+	const labels = runs.map((r, i) => (i === runs.length - 1 ? "Latest" : fmtShortDate(r.ts)));
+	const last = runs[runs.length - 1], prev = runs[runs.length - 2];
+	const rateOf = (r) => (r.tests ? Math.round((r.passed / r.tests) * 1000) / 10 : 0);
+	const rate = rateOf(last);
+	return tcPanel({
+		icon: "history",
+		title: "Test Execution History",
+		sub: "Historical results and execution trends",
+		right: `Last ${runs.length} runs`,
+		cards: [
+			tcCard({ icon: "activity", title: "Pass Rate", value: `${rate}%`, tone: rate >= 90 ? "pass" : rate >= 70 ? "warn" : "fail", right: deltaText(rate, rateOf(prev), " pts"), chart: tcChart({ type: "line", values: runs.map(rateOf), color: rate >= 90 ? "var(--c-pass,#15803d)" : "var(--c-warn,#b45309)" }), labels }),
+			tcCard({ icon: "clock", title: "Execution Time", value: fmt(last.duration), right: deltaText(last.duration, prev.duration, "", true), chart: tcChart({ type: "line", values: runs.map((r) => r.duration), color: "var(--c-accent,#2563eb)" }), labels }),
+			tcCard({ icon: "circleX", title: "Failed Tests", value: String(last.failed), tone: last.failed ? "fail" : "pass", right: deltaText(last.failed, prev.failed), chart: tcChart({ type: "bar", values: runs.map((r) => r.failed), color: "var(--c-fail,#dc2626)" }), labels }),
+			tcCard({ icon: "refresh", title: "Retries", value: String(last.retries), tone: last.retries ? "warn" : "pass", right: deltaText(last.retries, prev.retries), chart: tcChart({ type: "line", values: runs.map((r) => r.retries), color: "var(--c-pass,#15803d)" }), labels }),
+		],
+	});
+}
+
+const trendCss = `
+.tc-panel{background:var(--c-surface,#f1f5f9);border:1px solid var(--c-border,#d8dee6);border-radius:10px;padding:12px;margin-bottom:12px;}
+.tc-top{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+.tc-top h3{margin:0;font-size:15px;font-weight:600;color:var(--c-text,#1f2937);}
+.tc-top p{margin:1px 0 0;font-size:12px;color:var(--c-muted,#64748b);}
+.tc-top-ico{color:var(--c-muted,#64748b);display:inline-flex;}
+.tc-count{margin-left:auto;font-size:12px;color:var(--c-muted,#64748b);white-space:nowrap;}
+.tc-grid-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.tc-card{background:var(--c-card,#fff);border:1px solid var(--c-border,#d8dee6);border-radius:8px;padding:12px 14px 8px;min-width:0;}
+.tc-h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--c-text,#1f2937);}
+.tc-h .ins-svg{color:var(--c-muted,#64748b);}
+.tc-vrow{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:6px;}
+.tc-v{font-size:24px;font-weight:600;color:var(--c-text,#1f2937);line-height:1.2;}
+.tc-v.pass{color:var(--c-pass,#15803d);} .tc-v.warn{color:var(--c-warn,#b45309);} .tc-v.fail{color:var(--c-fail,#dc2626);}
+.tc-r{font-size:12px;color:var(--c-muted,#64748b);}
+.tc-s{font-size:12px;color:var(--c-muted,#64748b);margin-top:2px;}
+.tc-chart{margin-top:8px;}
+.tc-svg{width:100%;height:auto;display:block;overflow:visible;}
+.tc-grid{stroke:var(--c-border,#d8dee6);stroke-width:1;stroke-dasharray:4 4;opacity:.8;vector-effect:non-scaling-stroke;}
+.tc-x{display:flex;justify-content:space-between;font-size:11px;color:var(--c-muted,#64748b);padding:4px 2px 2px;}
+.tc-sechead{display:flex;align-items:center;justify-content:space-between;margin:14px 0 8px;}
+.tc-sechead span:first-child{display:inline-flex;align-items:center;gap:8px;font-size:15px;color:var(--c-text,#1f2937);}
+.tc-sechead .ins-svg{color:var(--c-muted,#64748b);}
+@media (max-width:760px){.tc-grid-cards{grid-template-columns:1fr;}}
+`;
+const apiTrendsPanel = safely(apiTrendsPanelUnsafe, () => "", "API trends panel");
+const apiHistoryPanel = safely(apiHistoryPanelUnsafe, () => "", "API history panel");
+const uiHistoryPanel = safely(uiHistoryPanelUnsafe, () => "", "UI history panel");
+const sectionHead = safely(tcSectionHead, () => "", "Section head");
+
+
+// ---------- API Test Results table (All Tests tab of the API report) ----------
+Object.assign(INS_ICONS, {
+	listChecks: '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
+	circleCheck: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+	chevronUp: '<path d="m18 15-6-6-6 6"/>',
+	fileCode: '<path d="M10 12.5 8 15l2 2.5"/><path d="m14 12.5 2 2.5-2 2.5"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/>',
+	tags: '<path d="M13.172 2a2 2 0 0 1 1.414.586l6.71 6.71a2.4 2.4 0 0 1 0 3.408l-4.592 4.592a2.4 2.4 0 0 1-3.408 0l-6.71-6.71A2 2 0 0 1 6 9.172V3a1 1 0 0 1 1-1z"/><path d="M2 7v6.172a2 2 0 0 0 .586 1.414l6.71 6.71a2.4 2.4 0 0 0 3.191.193"/><circle cx="10.5" cy="6.5" r=".5" fill="currentColor"/>',
+});
+
+// "path/to/file.spec.ts > suite > nested > @tag @tag Scenario title"  ->  structured parts (original string is kept as is)
+function parseTestName(name) {
+	const full = String(name || "");
+	const parts = full.split(" > ");
+	const file = parts.length > 1 ? parts[0] : "";
+	const last = parts.length > 1 ? parts[parts.length - 1] : full;
+	const context = parts.length > 2 ? parts.slice(1, -1) : [];
+	const tags = (last.match(/(^|\s)@[^\s]+/g) || []).map((t) => t.trim());
+	const title = last.replace(/(^|\s)@[^\s]+/g, " ").replace(/\s+/g, " ").trim() || last;
+	return { full, file, context, tags, title };
+}
+
+function apiTestsTableUnsafe({ logs, isFailedLog, formatDuration }) {
+	const list = Array.isArray(logs) ? logs : [];
+	const fmt = typeof formatDuration === "function" ? formatDuration : (ms) => `${Math.round(ms)}ms`;
+	const failedCheck = typeof isFailedLog === "function" ? isFailedLog : (l) => (l?.summary?.totalFailed || 0) > 0;
+	const ic = (name, cls = "") => `<span class="at-ic ${cls}">${insIcon(name, 16)}</span>`;
+	const head = `<thead>
+<tr class="at-group"><th colspan="2"></th><th colspan="3" class="at-r" title="HTTP requests made by the test">HTTP calls</th><th colspan="2" class="at-r">Duration</th><th></th></tr>
+<tr>
+<th>${ic("listChecks")}Test Scenario</th>
+<th title="Test execution result (Playwright)">Status</th>
+<th class="at-r">${ic("network")}Calls</th>
+<th class="at-r">${ic("circleCheck", "ok")}Success</th>
+<th class="at-r">${ic("circleX", "bad")}Failed</th>
+<th class="at-r">${ic("timer")}Avg</th>
+<th class="at-r">${ic("clock")}Max</th>
+<th class="at-c"><span class="at-sr">Details</span></th>
+</tr></thead>`;
+	const rows = list
+		.map((log, i) => {
+			const failed = failedCheck(log);
+			const status = failed ? "failed" : "passed";
+			const t = parseTestName(log.testName);
+			const sum = log.summary || {};
+			const search = `${log.testName} ${status} ${sum.totalApis} ${sum.totalSuccessful} ${sum.totalFailed}`.toLowerCase();
+			const shown = t.tags.slice(0, 3);
+			const more = t.tags.length - shown.length;
+			const secondary = t.context.length ? t.context.join(" · ") : t.file.split("/").pop();
+			const failedCalls = sum.totalFailed || 0;
+			const successes = Array.isArray(log.successfulApis) ? log.successfulApis : [];
+			const failures = Array.isArray(log.failedApis) ? log.failedApis : [];
+			const apiItem = (api, ok) => `<div class="api-detail-item${ok ? " success" : ""}">
+<div class="api-detail-header"><div><span class="api-method ${String(api.method || "").toLowerCase()}">${esc(api.method)}</span><span class="at-url">${esc(api.url)}</span></div><span class="at-time">${esc(new Date(api.timestamp).toLocaleString())}</span></div>
+${ok ? `<div class="at-meta">Status: ${esc(api.status)} | Duration: ${esc(fmt(api.duration))} | Timestamp: ${esc(api.timestamp)}</div>` : `<div class="at-err-line">${ic("circleX", "bad")}Error: ${esc(api.errorText)}</div><div class="at-meta">Status: ${esc(api.status || "Failed")} | Timestamp: ${esc(api.timestamp)}</div>`}
+</div>`;
+			return `<tr class="test-row-expandable" onclick="toggleTestDetails(this, ${i})" data-search-text="${esc(search)}" data-status="${status}">
+<td class="at-name"><div class="at-title">${esc(t.title)}</div>${secondary ? `<div class="at-sub">${esc(secondary)}</div>` : ""}${shown.length ? `<div class="at-tags">${shown.map((x) => `<span class="at-tag">${esc(x.replace(/^@/, ""))}</span>`).join("")}${more > 0 ? `<span class="at-tag at-more">+${more}</span>` : ""}</div>` : ""}</td>
+<td><span class="at-status ${status}">${ic(failed ? "circleX" : "circleCheck")}<span>${failed ? "Failed" : "Passed"}</span></span></td>
+<td class="at-r at-num">${esc(sum.totalApis ?? 0)}</td>
+<td class="at-r at-num ok">${esc(sum.totalSuccessful ?? 0)}</td>
+<td class="at-r at-num ${failedCalls > 0 ? "bad" : "zero"}">${esc(failedCalls)}</td>
+<td class="at-r at-num at-dur">${esc(fmt(sum.avgDuration))}</td>
+<td class="at-r at-num at-dur">${esc(fmt(sum.maxDuration))}</td>
+<td class="at-c"><button type="button" class="expand-icon at-chev" aria-expanded="false" aria-label="Show API calls of ${esc(t.title)}"><span class="down">${insIcon("chevron", 16)}</span><span class="up">${insIcon("chevronUp", 16)}</span></button></td>
+</tr>
+<tr id="testDetails${i}" style="display: none;">
+<td colspan="8" class="api-details-cell"><div class="api-details-container">
+<div class="at-id">
+	<div>${ic("fileCode")}<b>Source file</b> <code>${esc(t.file || "n/a")}</code></div>
+	<div class="at-full"><b>Test</b> ${esc(t.full)}</div>
+	${t.tags.length ? `<div>${ic("tags")}<b>Tags</b> ${t.tags.map((x) => `<span class="at-tag">${esc(x.replace(/^@/, ""))}</span>`).join("")}</div>` : ""}
+</div>
+${log.testError ? `<div class="at-err">${ic("circleX", "bad")}<strong>Test ${esc(log.testStatus || "failed")}:</strong><pre>${esc(String(log.testError))}</pre></div>` : ""}
+${failures.length ? `<h4 class="at-h bad">${ic("circleX", "bad")}Failed APIs (${failures.length})</h4>${failures.map((a) => apiItem(a, false)).join("")}<hr class="at-hr">` : ""}
+<h4 class="at-h ok">${ic("circleCheck", "ok")}Successful APIs (${successes.length})</h4>
+<div class="at-scroll">${successes.map((a) => apiItem(a, true)).join("")}</div>
+</div></td>
+</tr>`;
+		})
+		.join("");
+	return `<div class="table-container"><table class="data-table at-table" id="allTestsTable">${head}<tbody>${rows}</tbody></table></div>`;
+}
+
+const apiTestsCss = `
+.at-table{table-layout:auto;}
+.at-table th{font-size:12px;font-weight:600;white-space:nowrap;}
+.at-table th .at-ic,.at-table th .ins-svg{vertical-align:-3px;margin-right:6px;}
+.at-group th{border-bottom:0;padding-bottom:0;font-size:11px;color:var(--c-muted,#64748b);text-transform:none;}
+.at-r{text-align:right !important;} .at-c{text-align:center !important;width:44px;}
+.at-ic{display:inline-flex;} .at-ic.ok{color:var(--c-pass,#15803d);} .at-ic.bad{color:var(--c-fail,#dc2626);}
+.at-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
+#allTestsTab .at-table tbody tr.test-row-expandable td{padding:10px 12px;vertical-align:middle;}
+#allTestsTab .at-table tbody tr.test-row-expandable{min-height:56px;}
+#allTestsTab .at-table tbody tr.test-row-expandable:hover{background:var(--c-surface,#f1f5f9);}
+#allTestsTab .at-table tbody tr.expanded-row{background:var(--c-surface,#f1f5f9) !important;}
+.at-name{max-width:560px;}
+.at-title{font-size:13px;font-weight:500;color:var(--c-text,#1f2937);overflow-wrap:anywhere;}
+.at-sub{font-size:11px;color:var(--c-muted,#64748b);margin-top:2px;overflow-wrap:anywhere;}
+.at-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;}
+.at-tag{display:inline-block;font-size:10.5px;line-height:1.5;padding:0 7px;border-radius:999px;background:var(--c-surface,#f1f5f9);border:1px solid var(--c-border,#d8dee6);color:var(--c-muted,#64748b);}
+.at-status{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;}
+.at-status.passed{color:var(--c-pass,#15803d);} .at-status.failed{color:var(--c-fail,#dc2626);}
+.at-num{font-variant-numeric:tabular-nums;font-size:13px;color:var(--c-text,#1f2937);}
+.at-num.ok{color:var(--c-pass,#15803d);} .at-num.bad{color:var(--c-fail,#dc2626);font-weight:600;} .at-num.zero{color:var(--c-muted,#64748b);}
+.at-dur{font-size:12px;}
+.at-table button.at-chev,.at-chev.expand-icon{background:transparent !important;border:1px solid transparent !important;color:var(--c-muted,#64748b) !important;border-radius:6px;padding:4px !important;margin:0 !important;display:inline-flex;cursor:pointer;transform:none !important;}
+.at-chev:hover{border-color:var(--c-border,#d8dee6) !important;color:var(--c-text,#1f2937) !important;}
+.at-chev .up{display:none;} .at-chev.expanded .up{display:inline-flex;} .at-chev.expanded .down{display:none;} .at-chev .down{display:inline-flex;}
+#allTestsTab .api-details-container{background:var(--c-surface,#f1f5f9) !important;border-top:1px solid var(--c-border,#d8dee6) !important;padding:12px 16px;}
+#allTestsTab .api-detail-item{background:var(--c-card,#fff) !important;border:1px solid var(--c-border,#d8dee6);border-left:3px solid var(--c-fail,#dc2626) !important;border-radius:4px;color:var(--c-text,#1f2937);}
+#allTestsTab .api-detail-item.success{border-left-color:var(--c-pass,#15803d) !important;}
+.at-id{display:flex;flex-direction:column;gap:6px;margin-bottom:10px;font-size:12px;color:var(--c-text,#1f2937);}
+.at-id b{font-weight:600;margin-right:6px;} .at-id .at-ic{margin-right:6px;vertical-align:-3px;color:var(--c-muted,#64748b);}
+.at-id code{font-family:ui-monospace,Menlo,monospace;font-size:11px;background:var(--c-card,#fff);border:1px solid var(--c-border,#d8dee6);border-radius:4px;padding:0 5px;overflow-wrap:anywhere;}
+.at-full{overflow-wrap:anywhere;color:var(--c-muted,#64748b);}
+.at-err{border:1px solid var(--c-fail,#dc2626);border-radius:6px;padding:8px 10px;margin-bottom:10px;font-size:11px;background:var(--c-card,#fff);color:var(--c-text,#1f2937);}
+.at-err strong{color:var(--c-fail,#dc2626);margin-left:6px;} .at-err .at-ic{vertical-align:-3px;}
+.at-err pre{white-space:pre-wrap;margin:6px 0 0;color:var(--c-text,#1f2937);}
+.at-h{display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0 8px;} .at-h.ok{color:var(--c-pass,#15803d);} .at-h.bad{color:var(--c-fail,#dc2626);}
+.at-hr{margin:14px 0;border:none;border-top:1px solid var(--c-border,#d8dee6);}
+.at-url{font-family:ui-monospace,Menlo,monospace;font-size:11px;margin-left:8px;color:var(--c-muted,#64748b);overflow-wrap:anywhere;}
+.at-time{font-size:11px;color:var(--c-muted,#64748b);white-space:nowrap;}
+.at-meta{font-size:11px;color:var(--c-muted,#64748b);margin-top:4px;}
+.at-err-line{display:flex;align-items:center;gap:6px;color:var(--c-fail,#dc2626);margin-top:5px;font-weight:500;}
+.at-scroll{max-height:400px;overflow-y:auto;}
+
+.api-method{--m:var(--c-muted,#64748b);display:inline-flex;align-items:center;font-size:11px !important;font-weight:600 !important;line-height:1.5;letter-spacing:.02em;padding:0 8px !important;border-radius:999px !important;background:color-mix(in srgb,var(--m) 14%,transparent) !important;color:var(--m) !important;border:1px solid color-mix(in srgb,var(--m) 35%,transparent);text-shadow:none !important;box-shadow:none !important;font-variant-numeric:tabular-nums;}
+.api-method.get{--m:var(--c-pass,#15803d);}.api-method.post{--m:var(--c-accent,#2563eb);}.api-method.put,.api-method.patch{--m:var(--c-warn,#b45309);}.api-method.delete{--m:var(--c-fail,#dc2626);}
+@media (max-width:760px){.at-name{max-width:none;}.at-table th,.at-table td{padding-left:8px !important;padding-right:8px !important;}}
+`;
+const apiTestsTable = safely(apiTestsTableUnsafe, () => "", "API test results table");
+
 const buildOverview = safely(buildOverviewUnsafe, () => ({ html: "", target: null, needsReview: false }), "Release Readiness overview");
 const kpiBlock = safely(kpiBlockUnsafe, () => "", "KPI block");
 const healthCard = safely(healthCardUnsafe, () => "", "Health card");
@@ -751,4 +1203,4 @@ const securityTab = safely(
 	"Security tab"
 );
 
-module.exports = { insightsPanel, insightsCss, buildOverview, overviewCss, kpiBlock, kpiCss, securityTab, securityCss, healthCard, healthCss };
+module.exports = { apiTestsTable, apiTestsCss, apiTrendsPanel, apiHistoryPanel, uiHistoryPanel, sectionHead, trendCss, apiOverview, apiOverviewCss, insightsPanel, insightsCss, buildOverview, overviewCss, kpiBlock, kpiCss, securityTab, securityCss, healthCard, healthCss };

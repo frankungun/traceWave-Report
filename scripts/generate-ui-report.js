@@ -7,11 +7,13 @@
  */
 
 const fs = require("fs");
+const { testDetailCss } = require("./theme/emoji-icons");
+const { emojiIconScript } = require("./theme/emoji-icons");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const { generateAdvancedAIInsights } = require("./advanced-ai-insights");
 const { loadConfig } = require("./reportConfig");
-const { insightsPanel, insightsCss, kpiBlock, kpiCss, securityTab, securityCss, healthCard, healthCss } = require("./theme/overview-data");
+const { insightsPanel, insightsCss, uiHistoryPanel, sectionHead, trendCss, kpiBlock, kpiCss, securityTab, securityCss, healthCard, healthCss } = require("./theme/overview-data");
 const { processHtmlForReport } = require("./utils/emojiNormalizer");
 
 // Load configuration
@@ -700,7 +702,7 @@ function renderSecurityPanel(securityLog) {
 			const pass = Number(row.pass || 0);
 			const warn = Number(row.warn || 0);
 			const fail = Number(row.fail || 0);
-			return `<div style="font-size: 12px; color: #020617 !important; -webkit-text-fill-color: #020617 !important; font-weight: 700; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">${escapeHtml(category)}: PASS ${pass}/${total} | WARN ${warn}/${total} | FAIL ${fail}/${total}</div>`;
+			return `<div style="font-size: 12px; color: var(--c-text,#1f2937) !important; -webkit-text-fill-color: var(--c-text,#1f2937) !important; font-weight: 700; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">${escapeHtml(category)}: PASS ${pass}/${total} | WARN ${warn}/${total} | FAIL ${fail}/${total}</div>`;
 		})
 		.join("");
 
@@ -709,34 +711,34 @@ function renderSecurityPanel(securityLog) {
 			? failed
 					.map(
 						(result) =>
-							`<div style="font-size: 12px; color: #7f1d1d !important; -webkit-text-fill-color: #7f1d1d !important; font-weight: 700; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">❌ [${escapeHtml(result.severity || "Unknown")}/${escapeHtml(result.category || "Unknown")}] ${escapeHtml(result.name || "Unnamed")}: ${escapeHtml(result.details || "")}</div>`
+							`<div style="font-size: 12px; color: var(--c-fail,#dc2626) !important; -webkit-text-fill-color: var(--c-fail,#dc2626) !important; font-weight: 700; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">❌ [${escapeHtml(result.severity || "Unknown")}/${escapeHtml(result.category || "Unknown")}] ${escapeHtml(result.name || "Unnamed")}: ${escapeHtml(result.details || "")}</div>`
 					)
 					.join("")
-			: "<div style=\"font-size:12px;color:#14532d !important;-webkit-text-fill-color:#14532d !important;font-weight:700;opacity:1 !important;text-shadow:none !important;\">No failed security checks.</div>";
+			: "<div style=\"font-size:12px;color:var(--c-pass,#15803d) !important;-webkit-text-fill-color:var(--c-pass,#15803d) !important;font-weight:700;opacity:1 !important;text-shadow:none !important;\">No failed security checks.</div>";
 
 	const warningRows =
 		warnings.length > 0
 			? warnings
 					.map(
 						(result) =>
-							`<div style="font-size: 12px; color: #78350f !important; -webkit-text-fill-color: #78350f !important; font-weight: 700; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">⚠️ [${escapeHtml(result.severity || "Unknown")}/${escapeHtml(result.category || "Unknown")}] ${escapeHtml(result.name || "Unnamed")}: ${escapeHtml(result.details || "")}</div>`
+							`<div style="font-size: 12px; color: var(--c-warn,#b45309) !important; -webkit-text-fill-color: var(--c-warn,#b45309) !important; font-weight: 700; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">⚠️ [${escapeHtml(result.severity || "Unknown")}/${escapeHtml(result.category || "Unknown")}] ${escapeHtml(result.name || "Unnamed")}: ${escapeHtml(result.details || "")}</div>`
 					)
 					.join("")
-			: "<div style=\"font-size:12px;color:#14532d !important;-webkit-text-fill-color:#14532d !important;font-weight:700;opacity:1 !important;text-shadow:none !important;\">No security warnings.</div>";
+			: "<div style=\"font-size:12px;color:var(--c-pass,#15803d) !important;-webkit-text-fill-color:var(--c-pass,#15803d) !important;font-weight:700;opacity:1 !important;text-shadow:none !important;\">No security warnings.</div>";
 
 	return `
-<details style="background: #ffffff !important; color-scheme: light !important; forced-color-adjust: none !important; padding: 12px; border-radius: 6px; border: 1px solid #94a3b8 !important; margin-bottom: 6px; opacity: 1 !important;">
-	<summary style="cursor: pointer; font-weight: 800; color: #020617 !important; -webkit-text-fill-color: #020617 !important; font-size: 13px; user-select: none; list-style: none; display: block; writing-mode: horizontal-tb !important; transform: none !important; text-orientation: mixed !important; opacity: 1 !important; text-shadow: none !important;">
-        <span style="display: inline-block; vertical-align: middle; writing-mode: horizontal-tb !important; transform: none !important; color: #020617 !important; -webkit-text-fill-color: #020617 !important; text-shadow: none !important;">🛡️ Security Summary | Score ${score}/100 (${grade}) | PASS ${counts.pass || 0} • WARN ${counts.warn || 0} • FAIL ${counts.fail || 0}</span>
+<details style="background: var(--c-card,#fff) !important; padding: 12px; border-radius: 6px; border: 1px solid var(--c-border,#d8dee6) !important; margin-bottom: 6px; opacity: 1 !important;">
+	<summary style="cursor: pointer; font-weight: 800; color: var(--c-text,#1f2937) !important; -webkit-text-fill-color: var(--c-text,#1f2937) !important; font-size: 13px; user-select: none; list-style: none; display: block; writing-mode: horizontal-tb !important; transform: none !important; text-orientation: mixed !important; opacity: 1 !important; text-shadow: none !important;">
+        <span style="display: inline-block; vertical-align: middle; writing-mode: horizontal-tb !important; transform: none !important; color: var(--c-text,#1f2937) !important; -webkit-text-fill-color: var(--c-text,#1f2937) !important; text-shadow: none !important;">🔰 Security Summary | Score ${score}/100 (${grade}) | PASS ${counts.pass || 0} • WARN ${counts.warn || 0} • FAIL ${counts.fail || 0}</span>
     </summary>
-	<div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #cbd5e1 !important; opacity: 1 !important;">
-        <div style="margin-bottom: 8px;">${categoryRows || "<div style='font-size:10px;color:#475569;'>No category data.</div>"}</div>
-		<div style="background: #fff7ed !important; border: 1px solid #fdba74 !important; border-radius: 4px; padding: 8px; margin-bottom: 6px; opacity: 1 !important; color-scheme: light !important; forced-color-adjust: none !important;">
-			<div style="font-size: 12px; font-weight: 800; color: #7c2d12 !important; -webkit-text-fill-color: #7c2d12 !important; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">Failed Checks</div>
+	<div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--c-border,#d8dee6) !important; opacity: 1 !important;">
+        <div style="margin-bottom: 8px;">${categoryRows || "<div style='font-size:10px;color:var(--c-muted,#64748b);'>No category data.</div>"}</div>
+		<div style="background: var(--c-surface,#f1f5f9) !important; border: 1px solid var(--c-border,#d8dee6) !important; border-radius: 4px; padding: 8px; margin-bottom: 6px; opacity: 1 !important; forced-color-adjust: none !important;">
+			<div style="font-size: 12px; font-weight: 800; color: var(--c-text,#1f2937) !important; -webkit-text-fill-color: var(--c-text,#1f2937) !important; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">Failed Checks</div>
             ${failedRows}
         </div>
-		<div style="background: #fffbeb !important; border: 1px solid #facc15 !important; border-radius: 4px; padding: 8px; opacity: 1 !important; color-scheme: light !important; forced-color-adjust: none !important;">
-			<div style="font-size: 12px; font-weight: 800; color: #78350f !important; -webkit-text-fill-color: #78350f !important; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">Warnings</div>
+		<div style="background: var(--c-surface,#f1f5f9) !important; border: 1px solid var(--c-border,#d8dee6) !important; border-radius: 4px; padding: 8px; opacity: 1 !important; forced-color-adjust: none !important;">
+			<div style="font-size: 12px; font-weight: 800; color: var(--c-warn,#b45309) !important; -webkit-text-fill-color: var(--c-warn,#b45309) !important; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">Warnings</div>
             ${warningRows}
         </div>
     </div>
@@ -2908,7 +2910,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
             color: #4338ca;
             margin-right: 4px;
         }
-    ${kpiCss}${securityCss}${healthCss}${insightsCss}
+    ${kpiCss}${securityCss}${healthCss}${insightsCss}${trendCss}${testDetailCss}
     </style>
 </head>
 <body>
@@ -3369,7 +3371,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
 																					if (testHistory.length > 0) {
 																						return `
                                         <div style="margin-bottom: 6px; padding: 10px; background: white; border-radius: 6px; border: 1px solid #e5e7eb; writing-mode: horizontal-tb !important; transform: none !important;">
-                                            <div style="font-size: 10px; color: #6b7280; margin-bottom: 6px; font-weight: 600; writing-mode: horizontal-tb !important; transform: none !important;">📅 Last ${testHistory.length} Run${testHistory.length > 1 ? "s" : ""}</div>
+                                            <div style="font-size: 10px; color: #6b7280; margin-bottom: 6px; font-weight: 600; writing-mode: horizontal-tb !important; transform: none !important;">🕘 Last ${testHistory.length} Execution${testHistory.length > 1 ? "s" : ""}</div>
                                             <div style="font-size: 0; writing-mode: horizontal-tb !important; transform: none !important;">
                                                 ${testHistory
 																									.map((h) => {
@@ -3410,7 +3412,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
                                         <!-- Error Message (Open by Default for Failed Tests) -->
                                         <details open style="background: #fef2f2; padding: 12px; border-radius: 6px; border: 1px solid #fca5a5; margin-bottom: 6px;">
                                             <summary style="cursor: pointer; font-weight: 600; color: #991b1b; font-size: 12px; user-select: none; list-style: none; display: block;">
-                                                ❌ Why Test Failed
+                                                ❌ Failure Details
                                             </summary>
                                             <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #fecaca;">
                                                 <div style="font-size: 11px; color: #7f1d1d; font-family: 'Courier New', monospace; white-space: normal; word-break: break-word; line-height: 1.6;">${errorMessage.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div>
@@ -3729,7 +3731,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
 																						? `
 																						<details style="background: #f0fdf4; padding: 12px; border-radius: 6px; border: 1px solid #86efac; margin-bottom: 6px;">
                                             <summary style="cursor: pointer; font-weight: 600; color: #166534; font-size: 12px; user-select: none; list-style: none; display: block; writing-mode: horizontal-tb !important; transform: none !important; text-orientation: mixed !important;">
-                                                <span style="display: inline-block; vertical-align: middle; writing-mode: horizontal-tb !important; transform: none !important;">✅ Successful API Calls (${testSuccessfulApis.length})</span>
+                                                <span style="display: inline-block; vertical-align: middle; writing-mode: horizontal-tb !important; transform: none !important;">🕸 Successful API Calls (${testSuccessfulApis.length})</span>
                                             </summary>
                                             <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #bbf7d0;">
                                                 <div style="max-height: 400px; overflow-y: auto;">
@@ -4202,7 +4204,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
                         <!-- Error Message (Open by Default for Failed Tests) -->
                         <details open style="background: #fee2e2; padding: 12px; border-radius: 6px; border: 1px solid #fca5a5; margin-bottom: 6px;">
                             <summary style="cursor: pointer; font-weight: 700; color: #991b1b; font-size: 12px; user-select: none;">
-                                ❌ Why Test Failed
+                                ❌ Failure Details
                             </summary>
                             <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #fecaca;">
                                 <div style="color: #7f1d1d; font-size: 11px; font-family: 'Courier New', monospace; white-space: normal; word-break: break-word; line-height: 1.6;">${errorMessage.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div>
@@ -4554,7 +4556,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
 															tagHistory.length > 0
 																? `
                             <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #e5e7eb;">
-                                <div style="font-size: 10px; color: #6b7280; margin-bottom: 6px; font-weight: 600;">📅 Last ${tagHistory.length} Day${tagHistory.length > 1 ? "s" : ""}</div>
+                                <div style="font-size: 10px; color: #6b7280; margin-bottom: 6px; font-weight: 600;">🕘 Last ${tagHistory.length} Day${tagHistory.length > 1 ? "s" : ""}</div>
                                 <div style="display: flex; flex-direction: column; gap: 4px;">
                                     ${tagHistory
 																			.map(
@@ -4698,39 +4700,9 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
 							history.length > 0
 								? `
             <div id="historyTab" class="tab-content">
-                <h2 style="margin-top: 0;">📚 Test Execution History & Trends</h2>
-                <p style="color: #666; font-size: 13px; margin-bottom: 20px;">Last ${CONFIG.history.maxUIReportHistory} test runs with trend analysis</p>
-                
-                ${
-									enableCharts
-										? `
-                <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 30px;">
-                    <!-- Pass Rate Trend Chart -->
-                    <div style="background: white; border: 1px solid #e5e7eb; padding: 16px; border-radius: 8px; min-width: 0;">
-                        <h3 style="font-size: 14px; margin-bottom: 10px; color: #374151;">📊 Pass Rate Trend</h3>
-                        <canvas id="passRateChart" style="max-height: 220px; width: 100% !important;"></canvas>
-                    </div>
-                    <!-- Execution Time Trend Chart -->
-                    <div style="background: white; border: 1px solid #e5e7eb; padding: 16px; border-radius: 8px; min-width: 0;">
-                        <h3 style="font-size: 14px; margin-bottom: 10px; color: #374151;">⏱️ Execution Time Trend</h3>
-                        <canvas id="executionTimeChart" style="max-height: 220px; width: 100% !important;"></canvas>
-                    </div>
-                    <!-- Failures Trend Chart -->
-                    <div style="background: white; border: 1px solid #e5e7eb; padding: 16px; border-radius: 8px; min-width: 0;">
-                        <h3 style="font-size: 14px; margin-bottom: 10px; color: #374151;">❌ Failures Trend</h3>
-                        <canvas id="failuresChart" style="max-height: 220px; width: 100% !important;"></canvas>
-                    </div>
-                    <!-- Retries Trend Chart -->
-                    <div style="background: white; border: 1px solid #e5e7eb; padding: 16px; border-radius: 8px; min-width: 0;">
-                        <h3 style="font-size: 14px; margin-bottom: 10px; color: #374151;">🔄 Retries Trend</h3>
-                        <canvas id="retriesChart" style="max-height: 220px; width: 100% !important;"></canvas>
-                    </div>
-                </div>
-                `
-										: ""
-								}
-                
-                <h3 style="font-size: 18px; margin-bottom: 15px; color: #374151;">📋 Execution History Table</h3>
+                ${enableCharts ? uiHistoryPanel({ history, formatDuration, maxRuns: CONFIG.history.maxUIReportHistory }) : ""}
+                ${sectionHead("table", "Execution History", Math.min(history.length, 10) + " execution" + (history.length === 1 ? "" : "s"))}
+
                 <table class="data-table">
                     <thead>
                         <tr>
@@ -5504,7 +5476,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
         <a href="mailto:frank.ungun@gmail.com" style="color: #9ca3af; text-decoration: none;">All rights reserved © 2025</a>
     </footer>
 </body>`;
-	const htmlWithClosingTags = html.replace("</body>", footer);
+	const htmlWithClosingTags = html.replace("</body>", emojiIconScript + footer);
 	return htmlWithClosingTags;
 }
 

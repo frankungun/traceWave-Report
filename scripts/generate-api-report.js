@@ -7,9 +7,10 @@
  */
 
 const fs = require("fs");
+const { emojiIconScript } = require("./theme/emoji-icons");
 const path = require("path");
 const { loadConfig } = require("./reportConfig");
-const { insightsPanel, insightsCss } = require("./theme/overview-data");
+const { insightsPanel, insightsCss, apiOverview, apiOverviewCss, kpiCss, healthCss, apiTrendsPanel, apiHistoryPanel, sectionHead, trendCss, apiTestsTable, apiTestsCss } = require("./theme/overview-data");
 const { processHtmlForReport } = require("./utils/emojiNormalizer");
 
 // Load configuration
@@ -1423,7 +1424,7 @@ function generateHtmlReport(
             from { opacity: 0; transform: translateY(10px); }
             to { opacity: 1; transform: translateY(0); }
         }
-${insightsCss}
+${insightsCss}${kpiCss}${healthCss}${apiOverviewCss}${trendCss}${apiTestsCss}
     </style>
 </head>
 <body>
@@ -1511,165 +1512,7 @@ ${insightsCss}
             
             <!-- Overview Tab -->
             <div id="overviewTab" class="tab-content active">
-                <h2 style="margin-top: 0; font-size: 16px;">📊 Test Execution Overview</h2>
-                <p style="color: #666; font-size: 11px; margin-bottom: 12px;">API calls captured during UI tests are not API test results</p>
-                
-                ${
-									aiInsights.length > 0
-										? `
-                <!-- Quick Health Status (Overview only) -->
-                <div style="background: linear-gradient(135deg, ${primaryColor} 0%, ${primaryColorDark} 100%); padding: 12px 15px; border-radius: 8px; margin-bottom: 15px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);">
-                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-                        <div style="display: flex; align-items: center;">
-                            <span style="font-size: 18px; margin-right: 8px;">🤖</span>
-                            <h3 style="color: white; margin: 0; font-size: 15px; font-weight: 600;">API Health Status</h3>
-                        </div>
-                        <button onclick="switchTab('insights')" style="
-                            background: linear-gradient(135deg, #10b981 0%, #059669 50%, #047857 100%);
-                            color: white;
-                            border: 2px solid rgba(16, 185, 129, 0.5);
-                            padding: 8px 16px;
-                            border-radius: 8px;
-                            font-size: 12px;
-                            font-weight: 700;
-                            cursor: pointer;
-                            transition: all 0.3s ease;
-                            box-shadow: 0 0 15px rgba(16, 185, 129, 0.4), 0 0 30px rgba(16, 185, 129, 0.2);
-                            text-shadow: 0 0 10px rgba(16, 185, 129, 0.8);
-                            animation: matrixPulse 2s infinite;
-                            letter-spacing: 0.5px;
-                        " onmouseover="this.style.transform='scale(1.05)'; this.style.boxShadow='0 0 25px rgba(16, 185, 129, 0.6), 0 0 50px rgba(16, 185, 129, 0.4)'" onmouseout="this.style.transform='scale(1)'; this.style.boxShadow='0 0 15px rgba(16, 185, 129, 0.4), 0 0 30px rgba(16, 185, 129, 0.2)'">
-                            🤖 View All ${aiInsights.length} Insights →
-                        </button>
-                        <style>
-                            @keyframes matrixPulse {
-                                0%, 100% { opacity: 1; }
-                                50% { opacity: 0.85; }
-                            }
-                        </style>
-                    </div>
-                    <div style="background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(10px); border-radius: 6px; padding: 10px;">
-                        ${(() => {
-													// Show only the first insight (API Health Status) in Overview
-													const firstInsight = aiInsights[0];
-													let bgColor, borderColor, textColor;
-													switch (firstInsight.type) {
-														case "critical":
-															bgColor = "rgba(239, 68, 68, 0.15)";
-															borderColor = "#ef4444";
-															textColor = "#fee2e2";
-															break;
-														case "warning":
-															bgColor = "rgba(251, 191, 36, 0.15)";
-															borderColor = "#fbbf24";
-															textColor = "#fef3c7";
-															break;
-														case "success":
-															bgColor = "rgba(34, 197, 94, 0.15)";
-															borderColor = "#22c55e";
-															textColor = "#dcfce7";
-															break;
-														default:
-															bgColor = "rgba(59, 130, 246, 0.15)";
-															borderColor = "#3b82f6";
-															textColor = "#dbeafe";
-													}
-
-													return `
-                        <div style="background: ${bgColor}; border-left: 2px solid ${borderColor}; padding: 8px 10px; border-radius: 4px;">
-                            <div style="display: flex; align-items: start;">
-                                <span style="font-size: 16px; margin-right: 8px;">${firstInsight.icon}</span>
-                                <div style="flex: 1;">
-                                    <div style="color: ${textColor}; font-weight: 600; font-size: 13px; margin-bottom: 2px;">${firstInsight.title}</div>
-                                    <div style="color: ${textColor}; font-size: 12px; opacity: 0.95; line-height: 1.4;">${firstInsight.message}</div>
-                                </div>
-                            </div>
-                        </div>
-                    `;
-												})()}
-                    </div>
-                </div>
-                `
-										: ""
-								}
-                
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 15px;">
-                    <div style="background: linear-gradient(135deg, ${primaryColor} 0%, ${primaryColorDark} 100%); color: white; padding: 12px 15px; border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-                        <div style="font-size: 10px; opacity: 0.9; margin-bottom: 4px;">Total Tests Executed</div>
-                        <div style="font-size: 24px; font-weight: bold;">${stats.totalTests}</div>
-                    </div>
-                    
-                    <div style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white; padding: 12px 15px; border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-                        <div style="font-size: 10px; opacity: 0.9; margin-bottom: 4px;">✅ Successful API Calls</div>
-                        <div style="font-size: 24px; font-weight: bold;">${stats.totalSuccessful}</div>
-                        <div style="font-size: 9px; opacity: 0.8; margin-top: 2px;">${((stats.totalSuccessful / stats.totalApis) * 100).toFixed(1)}% success rate</div>
-                    </div>
-                    
-                    <div style="background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); color: white; padding: 12px 15px; border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-                        <div style="font-size: 10px; opacity: 0.9; margin-bottom: 4px;">❌ Failed API Calls</div>
-                        <div style="font-size: 24px; font-weight: bold;">${stats.totalFailed}</div>
-                        <div style="font-size: 9px; opacity: 0.8; margin-top: 2px;">${((stats.totalFailed / stats.totalApis) * 100).toFixed(1)}% failure rate</div>
-                    </div>
-                    
-                    <div style="background: linear-gradient(135deg, ${secondaryColor} 0%, ${secondaryColorDark} 100%); color: white; padding: 12px 15px; border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-                        <div style="font-size: 10px; opacity: 0.9; margin-bottom: 4px;">⏱️ Average Duration</div>
-                        <div style="font-size: 24px; font-weight: bold;">${formatDuration(stats.avgDuration)}</div>
-                        <div style="font-size: 9px; opacity: 0.8; margin-top: 2px;">Max: ${formatDuration(stats.maxDuration)}</div>
-                    </div>
-                </div>
-                
-                ${
-									stats.failedTests.length > 0
-										? `
-                <div style="background: #fef2f2; border-left: 3px solid #ef4444; padding: 12px 15px; border-radius: 6px; margin-bottom: 15px;">
-                    <h3 style="color: #dc2626; margin-bottom: 8px; font-size: 13px;">⚠️ ${stats.failedTests.length} failed test${stats.failedTests.length > 1 ? "s" : ""}${stats.failedTests.length > 5 ? " (top 5 shown)" : ""}</h3>
-                    <div style="display: flex; flex-direction: column; gap: 6px;">
-                        ${stats.failedTests
-													.sort((a, b) => b.failedCount - a.failedCount)
-													.slice(0, 5)
-													.map(
-														(test) => `
-                            <div style="background: white; padding: 8px 10px; border-radius: 4px;">
-                                <div style="font-weight: 600; color: #374151; margin-bottom: 2px; font-size: 11px;">${test.testName}</div>
-                                <div style="color: #dc2626; font-size: 10px;">${test.failedCount > 0 ? `${test.failedCount} API call${test.failedCount > 1 ? "s" : ""} failed` : "Test failed (assertion/timeout) - HTTP calls succeeded"}</div>
-                            </div>
-                        `
-													)
-													.join("")}
-                        ${stats.failedTests.length > 5 ? `<div style="color: #6b7280; font-size: 10px; text-align: center; padding: 6px;">... and ${stats.failedTests.length - 5} more</div>` : ""}
-                    </div>
-                </div>
-                `
-										: `
-                <div style="background: #f0fdf4; border-left: 3px solid #10b981; padding: 12px 15px; border-radius: 6px; margin-bottom: 15px;">
-                    <h3 style="color: #16a34a; margin: 0; font-size: 13px;">✅ All Tests Passed!</h3>
-                    <p style="color: #6b7280; margin-top: 6px; margin-bottom: 0; font-size: 11px;">No API or test failures detected in this test run.</p>
-                </div>
-                `
-								}
-                
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px;">
-                    <div style="background: white; border: 1px solid #e5e7eb; padding: 12px 15px; border-radius: 6px;">
-                        <div style="font-size: 10px; color: #6b7280; margin-bottom: 4px;">Total API Calls</div>
-                        <div style="font-size: 20px; font-weight: bold; color: #374151;">${stats.totalApis}</div>
-                    </div>
-                    
-                    <div style="background: white; border: 1px solid #e5e7eb; padding: 12px 15px; border-radius: 6px;">
-                        <div style="font-size: 10px; color: #6b7280; margin-bottom: 4px;">🐌 Slow APIs (>2min)</div>
-                        <div style="font-size: 20px; font-weight: bold; color: ${secondaryColor};">${stats.slowApis}</div>
-                    </div>
-                    
-                    ${
-											groupedFailedApis.length > 0
-												? `
-                    <div style="background: white; border: 1px solid #e5e7eb; padding: 12px 15px; border-radius: 6px;">
-                        <div style="font-size: 10px; color: #6b7280; margin-bottom: 4px;">Unique Failed Endpoints</div>
-                        <div style="font-size: 20px; font-weight: bold; color: #dc2626;">${groupedFailedApis.length}</div>
-                    </div>
-                    `
-												: ""
-										}
-                </div>
+                ${apiOverview({ stats, aiInsights, groupedFailedApis, formatDuration })}
             </div>
             
             <!-- Trends Tab -->
@@ -1677,34 +1520,7 @@ ${insightsCss}
 							history.length > 1
 								? `
             <div id="trendsTab" class="tab-content">
-                <h2 style="margin-top: 0;">📈 Performance Trends</h2>
-                <p style="color: #666; font-size: 13px; margin-bottom: 20px;">Historical analysis of test execution metrics</p>
-                
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
-                    <!-- API Calls Trend Chart -->
-                    <div style="background: white; border: 1px solid #e5e7eb; padding: 20px; border-radius: 8px;">
-                        <h3 style="font-size: 16px; margin-bottom: 15px; color: #374151;">📊 API Calls Over Time</h3>
-                        <canvas id="apiCallsChart" style="max-height: 250px;"></canvas>
-                    </div>
-                    
-                    <!-- Success vs Failed Chart -->
-                    <div style="background: white; border: 1px solid #e5e7eb; padding: 20px; border-radius: 8px;">
-                        <h3 style="font-size: 16px; margin-bottom: 15px; color: #374151;">✅❌ Success vs Failed APIs</h3>
-                        <canvas id="successFailChart" style="max-height: 250px;"></canvas>
-                    </div>
-                    
-                    <!-- Execution Time Trend -->
-                    <div style="background: white; border: 1px solid #e5e7eb; padding: 20px; border-radius: 8px;">
-                        <h3 style="font-size: 16px; margin-bottom: 15px; color: #374151;">⏱️ Average Execution Time</h3>
-                        <canvas id="executionTimeChart" style="max-height: 250px;"></canvas>
-                    </div>
-                    
-                    <!-- Slow APIs Trend -->
-                    <div style="background: white; border: 1px solid #e5e7eb; padding: 20px; border-radius: 8px;">
-                        <h3 style="font-size: 16px; margin-bottom: 15px; color: #374151;">🐌 Slow APIs Trend (>2min)</h3>
-                        <canvas id="slowApisChart" style="max-height: 250px;"></canvas>
-                    </div>
-                </div>
+                ${apiTrendsPanel({ history, formatDuration })}
             </div>
             `
 								: ""
@@ -2027,8 +1843,8 @@ ${insightsCss}
 							history.length > 0
 								? `
             <div id="historyTab" class="tab-content">
-                <h2 style="margin-top: 0;">📚 History (Last ${CONFIG.history.maxAPIReportHistory} Runs) <span class="badge info">${history.length} run(s)</span></h2>
-                <p style="color: #666; font-size: 13px; margin-bottom: 15px;">Trend analysis for last ${CONFIG.history.maxAPIReportHistory} runs within ${CONFIG.history.retentionDays} days - Current run highlighted</p>
+                ${apiHistoryPanel({ history, formatDuration, maxRuns: CONFIG.history.maxAPIReportHistory })}
+                ${sectionHead("table", "Execution History", history.length + " execution" + (history.length === 1 ? "" : "s"))}
                 
                 <div class="filter-container">
                     <input type="text" id="historyFilter" class="filter-input" placeholder="🔍 Filter by date or metrics...">
@@ -2140,8 +1956,7 @@ ${insightsCss}
             
             <!-- All Tests Tab -->
             <div id="allTestsTab" class="tab-content">
-                <h2 style="margin-top: 0;">🧪 All Test Results</h2>
-                <p style="color: #666; font-size: 13px; margin-bottom: 15px;">Click on any test to view all API calls with timestamps and details</p>
+                ${sectionHead("listChecks", "API Test Results", logs.length + " test" + (logs.length === 1 ? "" : "s"))}
             
             <div class="filter-container">
                 <span class="filter-label">Search:</span>
@@ -2168,115 +1983,7 @@ ${insightsCss}
                 <button onclick="clearAllTestsFilter()" class="clear-filter-btn">Clear Filters</button>
             </div>
             
-            <div class="table-container">
-                <table class="data-table" id="allTestsTable">
-                    <thead>
-                        <tr>
-                            <th>Test Name</th>
-                            <th>Status</th>
-                            <th>Total APIs</th>
-                            <th>✅ Success</th>
-                            <th>❌ Failed</th>
-                            <th>⏱️ Avg Duration</th>
-                            <th>⏱️ Max Duration</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${logs
-													.map((log, testIndex) => {
-														const status = isFailedLog(log) ? "failed" : "passed";
-														const searchText = (
-															log.testName +
-															" " +
-															status +
-															" " +
-															log.summary.totalApis +
-															" " +
-															log.summary.totalSuccessful +
-															" " +
-															log.summary.totalFailed
-														).toLowerCase();
-
-														return `
-                            <tr class="test-row-expandable" onclick="toggleTestDetails(this, ${testIndex})" data-search-text="${searchText}" data-status="${status}">
-                                <td style="font-weight: 500;">${log.testName}</td>
-                                <td>
-                                    ${status === "failed" ? '<span class="badge error">Failed</span>' : '<span class="badge" style="background: #dcfce7; color: #16a34a;">Passed</span>'}
-                                </td>
-                                <td>${log.summary.totalApis}</td>
-                                <td style="color: #16a34a; font-weight: 600;">${log.summary.totalSuccessful}</td>
-                                <td style="color: #dc2626; font-weight: 600;">${log.summary.totalFailed}</td>
-                                <td>${formatDuration(log.summary.avgDuration)}</td>
-                                <td>${formatDuration(log.summary.maxDuration)}</td>
-                                <td><span class="expand-icon">▶</span> Expand</td>
-                            </tr>
-                            <tr id="testDetails${testIndex}" style="display: none;">
-                                <td colspan="8" class="api-details-cell">
-                                    <div class="api-details-container">
-                                        ${
-																					log.testError
-																						? `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:8px 10px;margin-bottom:10px;font-size:11px;"><strong style="color:#dc2626;">❌ Test ${log.testStatus || "failed"}:</strong><pre style="white-space:pre-wrap;margin:6px 0 0;color:#7f1d1d;">${String(log.testError).replace(/&/g, "&amp;").replace(/</g, "&lt;")}</pre></div>`
-																						: ""
-																				}
-                                        ${
-																					log.failedApis.length > 0
-																						? `
-                                        <h4 style="margin-bottom: 10px; color: #dc2626;">❌ Failed APIs (${log.failedApis.length}):</h4>
-                                        ${log.failedApis
-																					.map(
-																						(api) => `
-                                            <div class="api-detail-item">
-                                                <div class="api-detail-header">
-                                                    <div>
-                                                        <span class="api-method ${api.method.toLowerCase()}">${api.method}</span>
-                                                        <span style="font-family: monospace; font-size: 11px; margin-left: 8px; color: #6b7280;">${api.url}</span>
-                                                    </div>
-                                                    <span style="font-size: 11px; color: #9ca3af;">${new Date(api.timestamp).toLocaleString()}</span>
-                                                </div>
-                                                <div style="color: #dc2626; margin-top: 5px; font-weight: 500;">
-                                                    ❌ Error: ${api.errorText}
-                                                </div>
-                                                <div style="color: #9ca3af; font-size: 11px; margin-top: 3px;">
-                                                    Status: ${api.status || "Failed"} | Timestamp: ${api.timestamp}
-                                                </div>
-                                            </div>
-                                        `
-																					)
-																					.join("")}
-                                        <hr style="margin: 15px 0; border: none; border-top: 1px solid #e5e7eb;">
-                                        `
-																						: ""
-																				}
-                                        <h4 style="margin-bottom: 10px; color: #16a34a;">✅ Successful APIs (${log.successfulApis.length}):</h4>
-                                        <div style="max-height: 400px; overflow-y: auto;">
-                                            ${log.successfulApis
-																							.map(
-																								(api) => `
-                                                <div class="api-detail-item success">
-                                                    <div class="api-detail-header">
-                                                        <div>
-                                                            <span class="api-method ${api.method.toLowerCase()}">${api.method}</span>
-                                                            <span style="font-family: monospace; font-size: 11px; margin-left: 8px; color: #6b7280;">${api.url}</span>
-                                                        </div>
-                                                        <span style="font-size: 11px; color: #9ca3af;">${new Date(api.timestamp).toLocaleString()}</span>
-                                                    </div>
-                                                    <div style="color: #6b7280; margin-top: 5px; font-size: 11px;">
-                                                        Status: ${api.status} | Duration: ${formatDuration(api.duration)} | Timestamp: ${api.timestamp}
-                                                    </div>
-                                                </div>
-                                            `
-																							)
-																							.join("")}
-                                        </div>
-                                    </div>
-                                </td>
-                            </tr>
-                        `;
-													})
-													.join("")}
-                    </tbody>
-                </table>
+            ${apiTestsTable({ logs, isFailedLog, formatDuration })}
             </div>
             </div>
         </div>
@@ -2508,10 +2215,12 @@ ${insightsCss}
             if (detailsRow.style.display === 'none') {
                 detailsRow.style.display = 'table-row';
                 icon.classList.add('expanded');
+                icon.setAttribute('aria-expanded', 'true');
                 row.classList.add('expanded-row');
             } else {
                 detailsRow.style.display = 'none';
                 icon.classList.remove('expanded');
+                icon.setAttribute('aria-expanded', 'false');
                 row.classList.remove('expanded-row');
             }
         }
@@ -2760,7 +2469,7 @@ ${insightsCss}
         <a href="mailto:frank.ungun@gmail.com" style="color: #9ca3af; text-decoration: none;">All rights reserved © 2025</a>
     </footer>
 </body>`;
-	const htmlWithClosingTags = html.replace("</body>", footer);
+	const htmlWithClosingTags = html.replace("</body>", emojiIconScript + footer);
 	return htmlWithClosingTags;
 }
 

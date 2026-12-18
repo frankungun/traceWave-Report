@@ -6,6 +6,7 @@
  */
 
 const fs = require("fs");
+const { emojiIconScript } = require("./theme/emoji-icons");
 const path = require("path");
 const { loadConfig } = require("./reportConfig");
 const { processHtmlForReport } = require("./utils/emojiNormalizer");
@@ -373,8 +374,10 @@ function generateUnifiedReport() {
 			.slice(0, 2)
 			.join("")
 			.toUpperCase() || "TW";
-	const faviconHref = CONFIG.branding?.logoUrl ||
-		"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 480'%3E%3Cellipse cx='80' cy='60' rx='55' ry='45' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='60' rx='50' ry='50' fill='%23e9b00f'/%3E%3Cellipse cx='135' cy='160' rx='45' ry='35' fill='%23e9b00f'/%3E%3Cellipse cx='243' cy='160' rx='40' ry='30' fill='%23e9b00f'/%3E%3Cellipse cx='353' cy='160' rx='40' ry='30' fill='%23e9b00f'/%3E%3Cellipse cx='570' cy='160' rx='50' ry='35' fill='%23e9b00f'/%3E%3Cellipse cx='260' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='365' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='445' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='535' cy='230' rx='35' ry='25' fill='%23e9b00f'/%3E%3Cellipse cx='195' cy='280' rx='30' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='273' cy='280' rx='25' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='355' cy='280' rx='25' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='505' cy='280' rx='30' ry='20' fill='%23e9b00f'/%3E%3Cellipse cx='215' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='285' cy='310' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='420' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='485' cy='310' rx='25' ry='18' fill='%23e9b00f'/%3E%3Cellipse cx='230' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='415' cy='340' rx='20' ry='15' fill='%23e9b00f'/%3E%3Cellipse cx='350' cy='365' rx='18' ry='12' fill='%23e9b00f'/%3E%3C/svg%3E";
+	const DEFAULT_ICON_SVG = `<svg class="tw-default-logo" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="traceWave"><rect width="64" height="64" rx="15" fill="#2f5be6"/><path d="M12 33h7l6-14 9 26 6-17 4 5h8" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="33" r="3.2" fill="#fff"/><circle cx="52" cy="29" r="3.2" fill="#fff"/></svg>`;
+	const DEFAULT_FAVICON = "data:image/svg+xml," + encodeURIComponent(DEFAULT_ICON_SVG.replace(' class="tw-default-logo"', "").replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ').replace(/ width="32" height="32"/, ""));
+	const faviconHref = CONFIG.branding?.logoUrl || DEFAULT_FAVICON;
+	const defaultHeaderLabel = /^tracewave$/i.test(headerTitleMain.trim()) ? headerTitleSub : reportTitleRaw;
 	const faviconType = faviconHref.startsWith("data:image/webp") ? "image/webp" : "image/svg+xml";
 
 	let html = `
@@ -522,6 +525,12 @@ function generateUnifiedReport() {
             height: 30px;
             flex-shrink: 0;
         }
+        .tw-default-logo{width:32px;height:32px;flex-shrink:0;}
+        .tw-wordmark{font-weight:800;font-size:20px;letter-spacing:-.02em;color:var(--c-text,#f0f6fc);}
+        .tw-wordmark b{color:#3b82f6;font-weight:800;}
+        .tw-divider{width:1px;height:24px;background:var(--c-border,rgba(255,255,255,.2));margin:0 4px;flex-shrink:0;}
+        .tw-report-name{font-size:14px;font-weight:600;color:var(--c-text,#f0f6fc);white-space:nowrap;}
+        @media (max-width:560px){.tw-divider,.tw-report-name{display:none;}}
         .header-logo-badge {
             width: 32px;
             height: 32px;
@@ -642,13 +651,15 @@ function generateUnifiedReport() {
         <h1>
             ${
 							CONFIG.branding?.logoUrl
-								? `<img src="${CONFIG.branding.logoUrl}" alt="Logo" class="header-logo" style="width: 32px; height: 32px; object-fit: contain;">`
-								: `<span class="header-logo-badge">C</span>`
-						}
+								? `<img src="${CONFIG.branding.logoUrl}" alt="Logo" class="header-logo" style="width: 32px; height: 32px; object-fit: contain;">
             <span class="header-brand-text">
                 <span class="header-title">${headerTitleMain}</span>
                 ${headerTitleSub ? `<span class="header-subtitle">${headerTitleSub}</span>` : ""}
-            </span>
+            </span>`
+								: `${DEFAULT_ICON_SVG}
+            <span class="tw-wordmark">trace<b>Wave</b></span>
+            ${defaultHeaderLabel ? `<span class="tw-divider"></span><span class="tw-report-name">${defaultHeaderLabel}</span>` : ""}`
+						}
         </h1>
         <div class="main-tabs">
             ${
@@ -1099,7 +1110,7 @@ function generateUnifiedReport() {
             if (activeButton) activeButton.classList.add('active');
         }
 	</script>
-</body>
+${emojiIconScript}</body>
 </html>
     `;
 

@@ -1,198 +1,96 @@
-# traceWave Reports - Framework-Agnostic Test Reporting
+# traceWave Reports
 
-**Professional test reporting system with AI-powered insights**
+Single-file HTML test reports for **Playwright**: UI results, API call logs, history trends, security checks and a "Release Readiness" verdict, all in one report.
 
-traceWave Reports is a portable, ready-to-use test reporting system that works with **any test framework** (Playwright, Cypress, WebDriverIO, Jest, TestCafe, etc.). It has been running flawlessly for 5+ months in production.
-
-## 🚀 Installation
-
-### Option 1: GitHub Install (Current - Recommended)
-
-Since the package is not yet published to npm registry, install directly from GitHub:
+## Install
 
 ```bash
 npm install git+https://github.com/frankungun/traceWave-Report.git
 ```
 
-After installation, the package will automatically set up directories and configuration.
+Run it from the root of your Playwright project. No other dependencies are needed.
 
-### Option 2: npm Install (When Published)
+## Set up with AI (recommended)
 
-```bash
-npm install tracewave-reports
-```
+1. Run `npm run config:manager` (after step 2 below) or open `reports/traceWave-Reports/config-manager/index.html`.
+2. Go to the **AI Setup** tab and copy a prompt.
+3. Paste it into your AI coding assistant (Claude Code, Cursor, Copilot Chat) in your project root.
 
-### Option 3: Manual Copy
+| Prompt | What it does |
+| --- | --- |
+| Full setup | Installs traceWave, adds scripts and the CTRF reporter |
+| Add API logging | Writes API calls to `src/resources/api-logs.json` |
+| CI + history (GitHub Actions) | Keeps run history with the Actions cache |
+| CI + history (S3) | Keeps run history in an S3 bucket |
+| Configure with AI | Edits `report-config.json` for you |
 
-Copy the entire contents to your test automation project root.
+Or paste this minimal prompt:
 
-## 📦 Quick Start
+> Install traceWave Reports in this Playwright project from `git+https://github.com/frankungun/traceWave-Report.git`. Add the CTRF JSON reporter so results go to `reports/playwright-report/results.json`, add the npm scripts from the traceWave README, run the tests, then run `npm run reports:all`. Do not change my tests.
 
-### 1. Install
+## Set up manually
 
-```bash
-# Install from GitHub (current method)
-npm install git+https://github.com/frankungun/traceWave-Report.git
-
-# Or when published to npm:
-# npm install tracewave-reports
-```
-
-### 2. Add Scripts to package.json
+**1. Add scripts to `package.json`**
 
 ```json
 {
   "scripts": {
-    "ui-report:generate": "node node_modules/tracewave-reports/scripts/generate-ui-report.js",
-    "ui-report:open": "start reports/ui-test-report/index.html",
-    "ui-report:local": "node node_modules/tracewave-reports/scripts/generate-ui-report-local.js",
-    "ui-report:local:open": "start reports/ui-test-report/index-local.html",
-    "api-report:generate": "node node_modules/tracewave-reports/scripts/generate-api-report.js",
-    "api-report:open": "start reports/api-logs-report/index.html",
-    "api-report:history": "node node_modules/tracewave-reports/scripts/check-history.js",
-    "unified-report:generate": "node node_modules/tracewave-reports/scripts/generate-unified-report.js",
-    "unified-report:open": "start reports/unified-report/index.html",
-    "reports:all": "npm run ui-report:generate && npm run api-report:generate && npm run unified-report:generate",
-    "reports:open": "start reports/unified-report/index.html",
-    "report:local": "npm run ui-report:local && npm run ui-report:local:open",
-    "test:local": "playwright test && npm run ui-report:local && npm run ui-report:local:open",
-    "config": "node node_modules/tracewave-reports/scripts/reportConfig.js",
+    "reports:all": "node node_modules/tracewave-reports/scripts/generate-ui-report.js && node node_modules/tracewave-reports/scripts/generate-api-report.js && node node_modules/tracewave-reports/scripts/generate-unified-report.js",
+    "reports:open": "open reports/unified-report/index.html",
     "config:manager": "node node_modules/tracewave-reports/scripts/open-config-manager.js"
   }
 }
 ```
 
-**Note:** On Mac/Linux, replace `start` with `open` (Mac) or `xdg-open` (Linux).
+On Windows use `start` instead of `open`; on Linux use `xdg-open`.
 
-### 3. Configure Your Test Framework
-
-#### For Playwright:
-- Ensure your Playwright config outputs results to: `reports/playwright-report/results.json`
-- Use CTRF format reporter (already included in Playwright)
-
-#### For Other Frameworks:
-- Convert your test results to CTRF format (JSON)
-- Place results in: `reports/playwright-report/results.json`
-- See `node_modules/tracewave-reports/reports/traceWave-Reports/documentation-guides/INTEGRATION_GUIDE.md` for details
-
-### 4. Generate Your First Report
+**2. Add the CTRF reporter to `playwright.config.ts`**
 
 ```bash
-# After running your tests
+npm install -D playwright-ctrf-json-reporter
+```
+
+```ts
+reporter: [
+  ["list"],
+  ["playwright-ctrf-json-reporter", { outputDir: "reports/playwright-report", outputFile: "results.json" }]
+],
+use: { screenshot: "only-on-failure", video: "retain-on-failure", trace: "retain-on-failure" }
+```
+
+**3. (Optional) Log API calls** to `src/resources/api-logs.json` so the API tabs have data. See the **Get Started** tab in the Config Manager for the record shape.
+
+**4. Generate and open**
+
+```bash
+npx playwright test
 npm run reports:all
 npm run reports:open
 ```
 
-## 📋 Requirements
+## Files
 
-### Input Files Expected:
+| Path | Purpose |
+| --- | --- |
+| `reports/playwright-report/results.json` | Input: test results (CTRF) |
+| `src/resources/api-logs.json` | Input (optional): API calls |
+| `src/resources/security-logs.json` | Input (optional): security checks |
+| `reports/unified-report/index.html` | Output: combined report |
+| `reports/ui-test-report/`, `reports/api-logs-report/` | Output: UI and API reports, plus `history.json` |
 
-1. **UI Test Results** (CTRF format):
-   - Location: `reports/playwright-report/results.json`
-   - Format: CTRF (Common Test Results Format) JSON
+## Run history
 
-2. **API Logs** (Optional):
-   - Location: `src/resources/api-logs.json`
-   - Format: Array of API call objects
+History makes trends possible. Locally it is kept in `history.json` files. In CI you must persist them between runs: use the GitHub Actions cache or S3. The Config Manager's **History & CI** tab has copy-ready steps for both, and AI prompts 3 and 4 set them up.
 
-3. **Custom Test Data** (Optional):
-   - Location: `reports/custom-test-data/*.json`
-   - Format: JSON files with test metadata
-
-### Output Directories Created:
-
-- `reports/ui-test-report/` - UI test report
-- `reports/api-logs-report/` - API test report  
-- `reports/unified-report/` - Combined report
-- `reports/ui-test-report/history.json` - History tracking
-- `reports/api-logs-report/history.json` - API history
-
-## ⚙️ Configuration
-
-### Quick Configuration
+## Configure
 
 ```bash
-# View current config
-npm run config
-
-# Set report title
-node node_modules/tracewave-reports/scripts/reportConfig.js set general.reportTitle "My Test Reports"
-
-# Set history retention
-node node_modules/tracewave-reports/scripts/reportConfig.js set history.maxUIReportHistory 15
-
-# Open visual config manager
-npm run config:manager
+npm run config:manager                                  # visual editor
+node node_modules/tracewave-reports/scripts/reportConfig.js set general.reportTitle "My Reports"
 ```
 
-### Configuration File
+Settings live in `report-config.json` in your project root (title, logo, theme colors, history size, analysis toggles).
 
-Edit `report-config.json` directly or use the CLI/visual manager.
+## Requirements
 
-## 📚 Documentation
-
-Full documentation is available in:
-- `node_modules/tracewave-reports/reports/traceWave-Reports/README.md` - Main documentation
-- `node_modules/tracewave-reports/reports/traceWave-Reports/documentation-guides/INTEGRATION_GUIDE.md` - Framework integration
-- `node_modules/tracewave-reports/reports/traceWave-Reports/documentation-guides/QUICK_MIGRATION_CHECKLIST.md` - Quick setup
-- `node_modules/tracewave-reports/reports/traceWave-Reports/documentation-guides/CONFIGURATION_SYSTEM_README.md` - Configuration guide
-
-## 🎯 Features
-
-- ✅ **Framework-Agnostic** - Works with any test framework
-- ✅ **Self-Contained Reports** - Single HTML files, no dependencies
-- ✅ **AI-Powered Insights** - Advanced failure analysis
-- ✅ **History Tracking** - Trend analysis over time
-- ✅ **Unified Reports** - Combine UI + API tests
-- ✅ **Local Mode** - Lightweight for development
-- ✅ **Customizable** - Branding, colors, retention policies
-- ✅ **No Dependencies** - Pure Node.js, no npm packages needed
-
-## 🔧 Troubleshooting
-
-### Reports not generating?
-
-1. Check that test results exist:
-   ```bash
-   # For Playwright
-   ls reports/playwright-report/results.json
-   ```
-
-2. Verify file paths in scripts match your project structure
-
-3. Check console output for specific error messages
-
-### Path issues?
-
-All scripts use relative paths from project root. Ensure you run scripts from project root:
-```bash
-cd /path/to/your/project
-node node_modules/tracewave-reports/scripts/generate-ui-report.js
-```
-
-### Framework-specific issues?
-
-See `node_modules/tracewave-reports/reports/traceWave-Reports/documentation-guides/INTEGRATION_GUIDE.md` for framework-specific setup.
-
-## 📝 Notes
-
-- All file paths are relative to project root
-- Scripts use `process.cwd()` to determine project root
-- Reports are self-contained HTML files (can be shared via email/Slack)
-- History files are JSON and can be version controlled
-- Configuration is stored in `report-config.json` (can be committed)
-
-## 🆘 Support
-
-For issues or questions:
-- Check documentation in `node_modules/tracewave-reports/reports/traceWave-Reports/`
-- Review integration guide for framework-specific help
-- Ensure all required input files exist
-
-## 📄 License
-
-MIT License
-
----
-
-**Ready to use!** Install with `npm install git+https://github.com/frankungun/traceWave-Report.git` and start generating beautiful test reports! 🚀
+Node.js 18+ and a Playwright project.
