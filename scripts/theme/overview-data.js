@@ -143,8 +143,10 @@ function buildOverviewUnsafe({ hasUI, hasAPI, uiHistoryPath, apiHistoryPath, his
 	const isApiLog = (log) => /[\\/]api[\\/]|@(btp)?api\b/i.test(log?.testName || "");
 	const apiOnlyLogs = Array.isArray(apiLogs) ? apiLogs.filter(isApiLog) : [];
 	const failedLogs = apiOnlyLogs.filter(isFailedTestLog);
+	// A log can record a failed first attempt of a test that passed on retry (flaky). When the test exists in
+	// results.json its final status decides; only logs without a matching test fall back to the log verdict.
 	const extraFailedLogs = failedLogs.filter(
-		(log) => !failedTests.some((t) => t.name && String(log.testName || "").endsWith(t.name))
+		(log) => !tests.some((t) => t.name && String(log.testName || "").endsWith(t.name))
 	);
 	const failedUiCount = uiTests.filter((t) => t.status === "failed").length;
 	const failedApiCount = apiTests.filter((t) => t.status === "failed").length + extraFailedLogs.length;
@@ -638,9 +640,9 @@ function insightsPanelUnsafe(insights) {
 			const msg = String(insight.message || "");
 			const cut = msg.search(/<(br|style|details|div|ul|ol|table|span|p)[\s>/]/i);
 			const head = cut < 0 ? msg : msg.slice(0, cut);
-			const tail = cut < 0 ? "" : msg.slice(cut);
+			const tail = cut < 0 ? "" : msg.slice(cut).replace(/^(\s*<br\s*\/?>\s*)+/i, "");
 			const segs = head.split(" | ").map((x) => x.trim()).filter(Boolean);
-			const summary = insStrip(segs[0] || insStrip(msg)).slice(0, 140);
+			const summary = insStrip(segs[0] || insStrip(msg)).replace(/\s*[:\-]\s*$/, "").slice(0, 140);
 			const rest = segs.slice(1);
 			let metric = "";
 			if (insight.metrics && Number.isFinite(insight.metrics.passRate)) metric = `${insight.metrics.passRate}%`;
@@ -733,9 +735,9 @@ const insightsCss = `
 .ins-cat{color:var(--c-muted,#64748b) !important;}
 .ins-chev{color:var(--c-muted,#64748b);display:inline-flex;transition:transform .15s;}
 .ins-row.open .ins-chev{transform:rotate(180deg);}
-.ins-body{padding:10px 14px 12px 60px;background:var(--c-surface,#f3f4f6);font-size:12px;line-height:1.55;color:var(--c-text,#1f2937);border-top:1px solid var(--c-border,#d8dee6);overflow-wrap:anywhere;}
+.ins-body{padding:8px 14px 8px 60px;background:var(--c-surface,#f3f4f6);font-size:12px;line-height:1.55;color:var(--c-text,#1f2937);border-top:1px solid var(--c-border,#d8dee6);overflow-wrap:anywhere;}
 .ins-line{margin:2px 0;}
-.ins-tail{margin-top:6px;}
+.ins-tail{margin-top:4px;}.ins-tail br{display:none;}.ins-tail>details,.ins-tail>div,.ins-tail>p{margin-top:0 !important;margin-bottom:6px;}.ins-body>:first-child{margin-top:0;}.ins-body>:last-child{margin-bottom:0;}
 @media (max-width:700px){.ins-body{padding-left:14px}.ins-sum{white-space:normal}.ins-side{min-width:70px}}
 `;
 const insightsPanel = safely(insightsPanelUnsafe, () => "", "Insights panel");
