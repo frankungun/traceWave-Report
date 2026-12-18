@@ -9,6 +9,7 @@
 const fs = require("fs");
 const path = require("path");
 const { loadConfig } = require("./reportConfig");
+const { insightsPanel, insightsCss } = require("./theme/overview-data");
 const { processHtmlForReport } = require("./utils/emojiNormalizer");
 
 // Load configuration
@@ -1422,6 +1423,7 @@ function generateHtmlReport(
             from { opacity: 0; transform: translateY(10px); }
             to { opacity: 1; transform: translateY(0); }
         }
+${insightsCss}
     </style>
 </head>
 <body>
@@ -1710,64 +1712,11 @@ function generateHtmlReport(
             
             <!-- Quality Insights Tab -->
             <div id="insightsTab" class="tab-content">
-                <h2 style="margin-top: 0;">🤖 Quality Trend Analysis & Predictive Insights</h2>
-                <p style="color: #666; font-size: 13px; margin-bottom: 15px;">AI-powered analysis of API patterns, trends, and predictive failure insights</p>
                 
                 ${
 									aiInsights.length > 0
 										? `
-                <div style="background: linear-gradient(135deg, ${primaryColor} 0%, ${primaryColorDark} 100%); padding: 15px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);">
-                    <div style="display: flex; align-items: center; margin-bottom: 12px;">
-                        <span style="font-size: 20px; margin-right: 10px;">🤖</span>
-                        <h3 style="color: white; margin: 0; font-size: 16px; font-weight: 700;">Insights & Recommendations</h3>
-                        <span style="margin-left: auto; background: rgba(255, 255, 255, 0.2); color: white; padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600;">${aiInsights.length} Insights</span>
-                    </div>
-                    
-                    <div style="background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(10px); border-radius: 6px; padding: 12px;">
-                        ${aiInsights
-													.map((insight, index) => {
-														let bgColor, borderColor, textColor;
-														switch (insight.type) {
-															case "critical":
-																bgColor = "rgba(239, 68, 68, 0.15)";
-																borderColor = "#ef4444";
-																textColor = "#fee2e2";
-																break;
-															case "warning":
-																bgColor = "rgba(251, 191, 36, 0.15)";
-																borderColor = "#fbbf24";
-																textColor = "#fef3c7";
-																break;
-															case "success":
-																bgColor = "rgba(34, 197, 94, 0.15)";
-																borderColor = "#22c55e";
-																textColor = "#dcfce7";
-																break;
-															default:
-																bgColor = "rgba(59, 130, 246, 0.15)";
-																borderColor = "#3b82f6";
-																textColor = "#dbeafe";
-														}
-
-														return `
-                        <div style="background: ${bgColor}; border-left: 3px solid ${borderColor}; padding: 12px 14px; border-radius: 6px; margin-bottom: 10px;">
-                            <div style="display: flex; align-items: start;">
-                                <span style="font-size: 18px; margin-right: 10px; flex-shrink: 0;">${insight.icon}</span>
-                                <div style="flex: 1;">
-                                    <div style="color: ${textColor}; font-weight: 700; font-size: 14px; margin-bottom: 4px;">
-                                        ${index + 1}. ${insight.title}
-                                    </div>
-                                    <div style="color: ${textColor}; font-size: 13px; opacity: 0.95; line-height: 1.5;">
-                                        ${insight.message}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    `;
-													})
-													.join("")}
-                    </div>
-                </div>
+                ${insightsPanel(aiInsights)}
                 `
 										: `
                 <div style="text-align: center; padding: 60px 20px; background: #f9fafb; border-radius: 8px; border: 2px dashed #d1d5db;">

@@ -570,6 +570,176 @@ function safely(fn, fallback, label) {
 		}
 	};
 }
+
+// ---------- Insights & Recommendations (presentation only) ----------
+const INS_ICONS = {
+	heart: '<path d="M3 12h4l2-5 4 10 2-5h6"/><path d="M12 21s-8-5-8-11a5 5 0 0 1 8-3 5 5 0 0 1 8 3c0 6-8 11-8 11z" fill="none"/>',
+	bars: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+	shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+	timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>',
+	trendUp: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
+	trendDown: '<path d="M3 7l6 6 4-4 8 8M15 17h6v-6"/>',
+	refresh: '<path d="M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M18 2v4h-4M6 22v-4h4"/>',
+	tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>',
+	box: '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+	alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
+	check: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+	skip: '<path d="M5 4l10 8-10 8zM19 5v14"/>',
+	info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+	chevron: '<path d="M6 9l6 6 6-6"/>',
+	clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
+};
+function insIcon(name, size = 18) {
+	return `<svg class="ins-svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${INS_ICONS[name] || INS_ICONS.info}</svg>`;
+}
+function insIconFor(insight) {
+	const t = String(insight.title || "").toLowerCase();
+	if (/overall|health/.test(t)) return "heart";
+	if (/module|performance analysis/.test(t)) return "bars";
+	if (/secur/.test(t)) return "shield";
+	if (/duration|slow|performance|speed/.test(t)) return "timer";
+	if (/flaky|retry/.test(t)) return "refresh";
+	if (/tag/.test(t)) return "tag";
+	if (/skip/.test(t)) return "skip";
+	if (/regression|declining|failure rate|new failures/.test(t)) return "trendUp";
+	if (/improv|fewer failures|positive trend/.test(t)) return "trendDown";
+	if (/module issues/.test(t)) return "box";
+	if (insight.type === "critical" || insight.type === "warning") return "alert";
+	if (insight.type === "success") return "check";
+	return "info";
+}
+const INS_CATEGORY = { success: "Positive", warning: "Warning", info: "Information", critical: "Critical" };
+const INS_KEY = { success: "positive", warning: "warning", info: "information", critical: "critical" };
+
+function insStrip(html) {
+	return String(html || "")
+		.replace(/<style[\s\S]*?<\/style>/gi, "")
+		.replace(/<[^>]+>/g, " ")
+		.replace(/&nbsp;/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function insightsPanelUnsafe(insights) {
+	const list = Array.isArray(insights) ? insights : [];
+	if (list.length === 0) return "";
+	const catOf = (i) => INS_KEY[i.type] || "information";
+	const counts = {};
+	list.forEach((i) => {
+		counts[catOf(i)] = (counts[catOf(i)] || 0) + 1;
+	});
+	const order = ["positive", "warning", "information", "critical"].filter((k) => counts[k]);
+	const label = (k) => INS_CATEGORY[Object.keys(INS_KEY).find((x) => INS_KEY[x] === k)] || k;
+	const cardIcon = { positive: "check", warning: "alert", information: "info", critical: "alert" };
+
+	const rows = list
+		.map((insight, idx) => {
+			const cat = catOf(insight);
+			const msg = String(insight.message || "");
+			const cut = msg.search(/<(br|style|details|div|ul|ol|table|span|p)[\s>/]/i);
+			const head = cut < 0 ? msg : msg.slice(0, cut);
+			const tail = cut < 0 ? "" : msg.slice(cut);
+			const segs = head.split(" | ").map((x) => x.trim()).filter(Boolean);
+			const summary = insStrip(segs[0] || insStrip(msg)).slice(0, 140);
+			const rest = segs.slice(1);
+			let metric = "";
+			if (insight.metrics && Number.isFinite(insight.metrics.passRate)) metric = `${insight.metrics.passRate}%`;
+			else {
+				const m = summary.match(/^(\d[\d,.]*\s*%|\d[\d,.]*\s+(?:tests?|failures?|endpoints?|modules?|errors?|calls?|findings?|tags?|runs?))(?![\w])/i);
+				if (m) metric = m[1];
+			}
+			const bodyId = `insBody${idx}`;
+			const bodyHtml =
+				(rest.length ? rest.map((r) => `<div class="ins-line">${r}</div>`).join("") : "") +
+				(tail ? `<div class="ins-tail">${tail}</div>` : "") +
+				(!rest.length && !tail ? `<div class="ins-line">${segs[0] || msg}</div>` : "");
+			return `
+			<div class="ins-row ins-${cat}" data-cat="${cat}">
+				<button type="button" class="ins-head" aria-expanded="false" aria-controls="${bodyId}" onclick="twToggleInsight(this)">
+					<span class="ins-ico">${insIcon(insIconFor(insight))}</span>
+					<span class="ins-main">
+						<span class="ins-title">${esc(insight.title)}</span>
+						<span class="ins-sum">${esc(summary)}</span>
+					</span>
+					<span class="ins-side">
+						${metric ? `<span class="ins-metric">${esc(metric)}</span>` : ""}
+						<span class="ins-cat">${INS_CATEGORY[insight.type] || "Information"}</span>
+					</span>
+					<span class="ins-chev">${insIcon("chevron", 16)}</span>
+				</button>
+				<div class="ins-body" id="${bodyId}" hidden>${bodyHtml}</div>
+			</div>`;
+		})
+		.join("");
+
+	return `
+	<section class="ins-panel" aria-label="Insights and Recommendations">
+		<div class="ins-top">
+			<span class="ins-top-ico">${insIcon("clipboard", 20)}</span>
+			<div><h3>Insights &amp; Recommendations</h3><p>Quality trends, failure patterns and predictive signals</p></div>
+			<span class="ins-count">${list.length} insights</span>
+		</div>
+		<div class="ins-stats">${order
+			.map(
+				(k) => `<div class="ins-stat ins-${k}"><span class="ins-stat-n">${insIcon(cardIcon[k], 18)}${counts[k]}</span><span class="ins-stat-t">${label(k)}</span></div>`,
+			)
+			.join("")}</div>
+		<div class="ins-filters" role="group" aria-label="Filter insights">
+			<button type="button" class="ins-pill active" data-filter="all" aria-pressed="true" onclick="twFilterInsights('all',this)">All</button>
+			${["warning", "positive", "information", "critical"]
+				.filter((k) => counts[k])
+				.map((k) => `<button type="button" class="ins-pill" data-filter="${k}" aria-pressed="false" onclick="twFilterInsights('${k}',this)">${label(k)}</button>`)
+				.join("")}
+		</div>
+		<div class="ins-list">${rows}</div>
+	</section>
+	<script>
+	function twToggleInsight(b){var o=b.getAttribute('aria-expanded')==='true';b.setAttribute('aria-expanded',o?'false':'true');var p=document.getElementById(b.getAttribute('aria-controls'));if(p)p.hidden=o;b.parentNode.classList.toggle('open',!o);}
+	function twFilterInsights(c,btn){document.querySelectorAll('.ins-pill').forEach(function(x){var a=x===btn;x.classList.toggle('active',a);x.setAttribute('aria-pressed',a?'true':'false');});document.querySelectorAll('.ins-row').forEach(function(r){r.style.display=(c==='all'||r.getAttribute('data-cat')===c)?'':'none';});}
+	</script>`;
+}
+
+const insightsCss = `
+.ins-panel{color:var(--c-text,#1f2937);}
+.ins-top{display:flex;align-items:center;gap:10px;margin-bottom:12px;}
+.ins-top h3{margin:0;font-size:16px;font-weight:700;color:var(--c-text,#1f2937);}
+.ins-top p{margin:2px 0 0;font-size:12px;color:var(--c-muted,#64748b);}
+.ins-top-ico{color:var(--c-accent,#2563eb);display:inline-flex;}
+.ins-count{margin-left:auto;font-size:12px;color:var(--c-muted,#64748b);}
+.ins-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:12px;}
+.ins-stat{background:var(--c-card,#fff);border:1px solid var(--c-border,#d8dee6);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;}
+.ins-stat-n{display:flex;align-items:center;gap:8px;font-size:20px;font-weight:700;}
+.ins-stat-t{font-size:12px;color:var(--c-muted,#64748b);}
+.ins-positive .ins-stat-n,.ins-row.ins-positive .ins-metric,.ins-row.ins-positive .ins-cat{color:var(--c-pass,#15803d);}
+.ins-warning .ins-stat-n,.ins-row.ins-warning .ins-metric,.ins-row.ins-warning .ins-cat{color:var(--c-warn,#b45309);}
+.ins-information .ins-stat-n,.ins-row.ins-information .ins-metric,.ins-row.ins-information .ins-cat{color:var(--c-accent,#2563eb);}
+.ins-critical .ins-stat-n,.ins-row.ins-critical .ins-metric,.ins-row.ins-critical .ins-cat{color:var(--c-fail,#dc2626);}
+.ins-filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;}
+.ins-pill{background:var(--c-card,#fff);color:var(--c-text,#1f2937);border:1px solid var(--c-border,#d8dee6);border-radius:999px;padding:4px 14px;font-size:12px;cursor:pointer;}
+.ins-pill.active{border-color:var(--c-accent,#2563eb);box-shadow:0 0 0 1px var(--c-accent,#2563eb);}
+.ins-pill:focus-visible,.ins-head:focus-visible{outline:2px solid var(--c-accent,#2563eb);outline-offset:2px;}
+.ins-list{background:var(--c-card,#fff);border:1px solid var(--c-border,#d8dee6);border-radius:8px;overflow:hidden;}
+.ins-row+.ins-row{border-top:1px solid var(--c-border,#d8dee6);}
+.ins-head{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;}
+.ins-head:hover{background:var(--c-surface,#f3f4f6);}
+.ins-ico{flex:0 0 34px;height:34px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;background:var(--c-surface,#f3f4f6);}
+.ins-row.ins-positive .ins-ico{color:var(--c-pass,#15803d);}.ins-row.ins-warning .ins-ico{color:var(--c-warn,#b45309);}
+.ins-row.ins-information .ins-ico{color:var(--c-accent,#2563eb);}.ins-row.ins-critical .ins-ico{color:var(--c-fail,#dc2626);}
+.ins-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}
+.ins-title{font-size:13px;font-weight:600;color:var(--c-text,#1f2937);}
+.ins-sum{font-size:12px;color:var(--c-muted,#64748b);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.ins-side{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:12px;}
+.ins-metric{font-weight:700;font-size:13px;}
+.ins-cat{color:var(--c-muted,#64748b) !important;}
+.ins-chev{color:var(--c-muted,#64748b);display:inline-flex;transition:transform .15s;}
+.ins-row.open .ins-chev{transform:rotate(180deg);}
+.ins-body{padding:10px 14px 12px 60px;background:var(--c-surface,#f3f4f6);font-size:12px;line-height:1.55;color:var(--c-text,#1f2937);border-top:1px solid var(--c-border,#d8dee6);overflow-wrap:anywhere;}
+.ins-line{margin:2px 0;}
+.ins-tail{margin-top:6px;}
+@media (max-width:700px){.ins-body{padding-left:14px}.ins-sum{white-space:normal}.ins-side{min-width:70px}}
+`;
+const insightsPanel = safely(insightsPanelUnsafe, () => "", "Insights panel");
+
 const buildOverview = safely(buildOverviewUnsafe, () => ({ html: "", target: null, needsReview: false }), "Release Readiness overview");
 const kpiBlock = safely(kpiBlockUnsafe, () => "", "KPI block");
 const healthCard = safely(healthCardUnsafe, () => "", "Health card");
@@ -579,4 +749,4 @@ const securityTab = safely(
 	"Security tab"
 );
 
-module.exports = { buildOverview, overviewCss, kpiBlock, kpiCss, securityTab, securityCss, healthCard, healthCss };
+module.exports = { insightsPanel, insightsCss, buildOverview, overviewCss, kpiBlock, kpiCss, securityTab, securityCss, healthCard, healthCss };
