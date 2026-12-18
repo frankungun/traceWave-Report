@@ -1439,7 +1439,7 @@ function generateHtmlReport(
                     </button>
                     <button class="tab-button" onclick="switchTab('insights')" title="AI-powered quality insights and predictions">
                         <span class="tab-icon">🤖</span>
-                        <span>Analysis</span>
+                        <span>Release Readiness</span>
                         <span class="badge info" style="margin-left: auto;">${aiInsights.length}</span>
                     </button>
                     ${
@@ -1510,7 +1510,7 @@ function generateHtmlReport(
             <!-- Overview Tab -->
             <div id="overviewTab" class="tab-content active">
                 <h2 style="margin-top: 0; font-size: 16px;">📊 Test Execution Overview</h2>
-                <p style="color: #666; font-size: 11px; margin-bottom: 12px;">Quick summary of the current test run</p>
+                <p style="color: #666; font-size: 11px; margin-bottom: 12px;">API calls captured during UI tests are not API test results</p>
                 
                 ${
 									aiInsights.length > 0

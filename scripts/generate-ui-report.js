@@ -11,6 +11,7 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 const { generateAdvancedAIInsights } = require("./advanced-ai-insights");
 const { loadConfig } = require("./reportConfig");
+const { kpiBlock, kpiCss, securityTab, securityCss, healthCard, healthCss } = require("./theme/overview-data");
 const { processHtmlForReport } = require("./utils/emojiNormalizer");
 
 // Load configuration
@@ -1089,6 +1090,7 @@ function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurr
 
 	// Yesterday vs Today comparison
 	let comparison = "";
+	let compare = null;
 	if (historyForComparison.length > 0) {
 		const lastRun =
 			historyForComparison[historyForComparison.length - 1]?.stats?.summary ||
@@ -1125,6 +1127,7 @@ function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurr
 			const avgDurationColor = avgDurationChange > 0 ? "🔴" : avgDurationChange < 0 ? "🟢" : "⚪";
 			const avgDurationText = avgDurationChange > 0 ? "increased" : avgDurationChange < 0 ? "decreased" : "unchanged";
 
+			compare = { fail: Number(failChange), duration: Number(durationChange), avg: Number(avgDurationChange) };
 			comparison = ` | 📅 vs <strong>Previous Run:</strong> ${failColor} Fails ${failIcon}${failChange > 0 ? "+" : ""}${failChange}% ${failText} | ${durationColor} Duration ${durationIcon}${durationChange > 0 ? "+" : ""}${durationChange}% ${durationText} | ${avgDurationColor} Avg ${avgDurationIcon}${avgDurationChange > 0 ? "+" : ""}${avgDurationChange}% ${avgDurationText}`;
 		}
 	}
@@ -1134,6 +1137,15 @@ function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurr
 			type: passRate >= 90 ? "success" : passRate >= 70 ? "warning" : "critical",
 			icon: passRate >= 90 ? "✅" : passRate >= 70 ? "⚠️" : "🚨",
 			title: "Overall Test Health",
+			metrics: {
+				passed: current.passed || 0,
+				tests: current.tests || 0,
+				failed: current.failed || 0,
+				passRate: Number(passRate),
+				totalDurationMs,
+				avgDurationMs: current.tests > 0 && totalDurationMs > 0 ? totalDurationMs / current.tests : 0,
+				compare,
+			},
 			message: `${current.passed}/${current.tests} tests passed (${passRate}% success rate) | Average: ${avgDuration}s per test | Total duration: ${formatDuration(totalDurationMs)}${comparison}`,
 		});
 	}
@@ -2341,6 +2353,7 @@ function groupTestsByModule(tests) {
 
 // Generate HTML report
 function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLogs = [], customTestData = {}) {
+	const securityView = securityTab({ securityLogs, summary: stats.summary || {} });
 	const { summary, moduleStats, suiteStats, tagStats, browserStats, tests } = stats;
 	const groupedTests = groupTestsByModule(tests);
 
@@ -2895,6 +2908,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
             color: #4338ca;
             margin-right: 4px;
         }
+    ${kpiCss}${securityCss}${healthCss}
     </style>
 </head>
 <body>
@@ -2913,7 +2927,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
                     </button>
                     <button class="tab-button" data-tab="insights">
                         <span class="tab-icon">🤖</span>
-                        <span>Analysis</span>
+                        <span>Release Readiness</span>
                         <span class="badge info" style="margin-left: auto;">${aiInsights.length}</span>
                     </button>
                     <button class="tab-button ${defaultTab === "tests" ? "active" : ""}" data-tab="tests">
@@ -2944,6 +2958,11 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
                         <span>Tags</span>
                         <span class="badge info" style="margin-left: auto;">${Object.keys(tagStats).length}</span>
                     </button>
+                    <button class="tab-button" data-tab="security">
+                        <span class="tab-icon">🔒</span>
+                        <span>Security</span>
+                        <span class="badge ${securityView.fail > 0 ? "error" : "info"}" style="margin-left: auto;">${securityView.total}</span>
+                    </button>
                       <button class="tab-button ${defaultTab === "analytics" ? "active" : ""}" data-tab="analytics">
                         <span class="tab-icon">📊</span>
                         <span>Analytics</span>
@@ -2972,151 +2991,33 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
             
             <!-- Overview Tab -->
             <div id="overviewTab" class="tab-content ${defaultTab === "overview" ? "active" : ""}">
-                <h2 style="margin-top: 0;">📊 Test Execution Overview</h2>
-                <p style="color: #666; font-size: 13px; margin-bottom: 15px;">Summary of the current test run</p>
+                <h2 style="margin-top: 0;">Test Execution Overview</h2>
                 
                 ${
 									aiInsights.length > 0
 										? `
-                <!-- Quick Health Status (Overview only) -->
-                <div style="background: linear-gradient(135deg, ${primaryColor} 0%, ${primaryColorDark} 100%); padding: 12px 15px; border-radius: 8px; margin-bottom: 15px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);">
-                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-                        <div style="display: flex; align-items: center;">
-                            <span style="font-size: 18px; margin-right: 8px;">🤖</span>
-                            <h3 style="color: white; margin: 0; font-size: 15px; font-weight: 600;">Test Health Status</h3>
-                        </div>
-                        <button onclick="window.switchTab('insights', document.querySelector('.tab-button[data-tab=\\'insights\\']'))" style="
-                            background: linear-gradient(135deg, #10b981 0%, #059669 50%, #047857 100%);
-                            color: white;
-                            border: 2px solid rgba(16, 185, 129, 0.5);
-                            padding: 8px 16px;
-                            border-radius: 8px;
-                            font-size: 12px;
-                            font-weight: 700;
-                            cursor: pointer;
-                            transition: all 0.3s ease;
-                            box-shadow: 0 0 15px rgba(16, 185, 129, 0.4), 0 0 30px rgba(16, 185, 129, 0.2);
-                            text-shadow: 0 0 10px rgba(16, 185, 129, 0.8);
-                            animation: matrixPulse 2s infinite;
-                            letter-spacing: 0.5px;
-                        " onmouseover="this.style.transform='scale(1.05)'; this.style.boxShadow='0 0 25px rgba(16, 185, 129, 0.6), 0 0 50px rgba(16, 185, 129, 0.4)'" onmouseout="this.style.transform='scale(1)'; this.style.boxShadow='0 0 15px rgba(16, 185, 129, 0.4), 0 0 30px rgba(16, 185, 129, 0.2)'">
-                            🤖 View All ${aiInsights.length} Insights →
-                        </button>
-                        <style>
-                            @keyframes matrixPulse {
-                                0%, 100% { opacity: 1; }
-                                50% { opacity: 0.85; }
-                            }
-                        </style>
-                    </div>
-                    <div style="background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(10px); border-radius: 6px; padding: 10px;">
-                        ${(() => {
-													// Show only the first insight (Overall Test Health) in Overview
-													const firstInsight = aiInsights[0];
-													let bgColor, borderColor, textColor;
-													switch (firstInsight.type) {
-														case "critical":
-															bgColor = "rgba(239, 68, 68, 0.15)";
-															borderColor = "#ef4444";
-															textColor = "#fee2e2";
-															break;
-														case "warning":
-															bgColor = "rgba(251, 191, 36, 0.15)";
-															borderColor = "#fbbf24";
-															textColor = "#fef3c7";
-															break;
-														case "success":
-															bgColor = "rgba(34, 197, 94, 0.15)";
-															borderColor = "#22c55e";
-															textColor = "#dcfce7";
-															break;
-														default:
-															bgColor = "rgba(59, 130, 246, 0.15)";
-															borderColor = "#3b82f6";
-															textColor = "#dbeafe";
-													}
-
-													return `
-                        <div style="background: ${bgColor}; border-left: 2px solid ${borderColor}; padding: 8px 10px; border-radius: 4px;">
-                            <div style="display: flex; align-items: start;">
-                                <span style="font-size: 16px; margin-right: 8px;">${firstInsight.icon}</span>
-                                <div style="flex: 1;">
-                                    <div style="color: ${textColor}; font-weight: 600; font-size: 13px; margin-bottom: 2px;">${firstInsight.title}</div>
-                                    <div style="color: ${textColor}; font-size: 12px; opacity: 0.95; line-height: 1.4;">${firstInsight.message}</div>
-                                </div>
-                            </div>
-                        </div>
-                    `;
-												})()}
-                    </div>
-                </div>
+                ${healthCard(aiInsights[0], aiInsights.length, primaryColor)}
                 `
 										: ""
 								}
                 
-                <div class="stats-grid" style="margin-bottom: 20px;">
-                    <div class="stat-card">
-                        <h3>Total Tests</h3>
-                        <div class="value">${summary.tests || 0}</div>
-                    </div>
-                    <div class="stat-card success">
-                        <h3>✅ Passed</h3>
-                        <div class="value">${summary.passed || 0}</div>
-                    </div>
-                    <div class="stat-card error">
-                        <h3>❌ Failed</h3>
-                        <div class="value">${summary.failed || 0}</div>
-                    </div>
-                    <div class="stat-card warning">
-                        <h3>⏭️ Skipped</h3>
-                        <div class="value">${summary.skipped || 0}</div>
-                    </div>
-                    <div class="stat-card" style="border-left: 3px solid #8b5cf6;">
-                        <h3>🔄 Retries</h3>
-                        <div class="value" style="color: #8b5cf6;">${totalRetries}</div>
-                    </div>
-                    <div class="stat-card info">
-                        <h3>Pass Rate</h3>
-                        <div class="value">${passRate}%</div>
-                    </div>
-                    <div class="stat-card">
-                        <h3>Total Duration</h3>
-                        <div class="value">${formatDuration(totalDuration)}</div>
-                    </div>
-                </div>
+                ${kpiBlock({ summary, apiLogs, securityLogs, durationText: formatDuration(totalDuration) })}
                 
                 <div style="background: white; border: 1px solid #e5e7eb; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
-                    <h3 style="font-size: 16px; margin-bottom: 10px;">Pass Rate</h3>
+                    <h3 style="font-size: 16px; margin-bottom: 10px;">Pass Rate <span style="font-weight: 500; opacity: 0.8;">${passRate}%</span></h3>
                     <div class="progress-bar">
                         <div class="progress-fill" style="width: ${passRate}%; background: ${getPassRateGradient(passRate)};"></div>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-top: 10px; font-size: 13px; color: #6b7280;">
-                        <span>✅ ${summary.passed || 0} passed</span>
-                        <span>❌ ${summary.failed || 0} failed</span>
-                        <span>⏭️ ${summary.skipped || 0} skipped</span>
-                    </div>
-                </div>
-                
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 15px;">
-                    <div style="background: white; border: 1px solid #e5e7eb; padding: 20px; border-radius: 8px;">
-                        <div style="font-size: 13px; color: #6b7280; margin-bottom: 8px;">Average Test Duration</div>
-                        <div style="font-size: 28px; font-weight: bold; color: #374151;">${formatDuration(avgDuration)}</div>
-                    </div>
-                    
-                    <div style="background: white; border: 1px solid #e5e7eb; padding: 20px; border-radius: 8px;">
-                        <div style="font-size: 13px; color: #6b7280; margin-bottom: 8px;">Modules Tested</div>
-                        <div style="font-size: 28px; font-weight: bold; color: #374151;">${Object.keys(moduleStats).length}</div>
-                    </div>
-                    
-                    <div style="background: white; border: 1px solid #e5e7eb; padding: 20px; border-radius: 8px;">
-                        <div style="font-size: 13px; color: #6b7280; margin-bottom: 8px;">Browsers${workersCount ? ` (${workersCount} parallel)` : ""}</div>
-                        <div style="font-size: 28px; font-weight: bold; color: #374151;">${Object.keys(browserStats).length}</div>
+                        <span>${summary.passed || 0} passed</span>
+                        <span>${summary.failed || 0} failed</span>
+                        <span>${summary.skipped || 0} skipped</span>
                     </div>
                 </div>
                 
                 <!-- Test Results by Module -->
                 <div style="margin-top: 30px;">
-                    <h3 style="font-size: 18px; margin-bottom: 10px;">📦 Test Results by Module</h3>
+                    <h3 style="font-size: 18px; margin-bottom: 10px;">Test Results by Module</h3>
                     <p style="color: #666; font-size: 13px; margin-bottom: 15px;">Tests grouped by feature modules</p>
                     
                     <div class="module-grid">
@@ -4744,6 +4645,10 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
             </div>
             
             <!-- Analytics Tab -->
+            <div id="securityTab" class="tab-content">
+                ${securityView.html}
+            </div>
+
             <div id="analyticsTab" class="tab-content ${defaultTab === "analytics" ? "active" : ""}">
                 <h2 style="margin-top: 0;">📈 Test Analytics & Performance</h2>
                 <p style="color: #666; font-size: 12px; margin-bottom: 15px;">Analyze test stability, performance trends, and execution patterns</p>

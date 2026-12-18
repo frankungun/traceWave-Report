@@ -9,6 +9,8 @@ const fs = require("fs");
 const path = require("path");
 const { loadConfig } = require("./reportConfig");
 const { processHtmlForReport } = require("./utils/emojiNormalizer");
+const cockpit = require("./theme/cockpit-theme");
+const { buildOverview, overviewCss } = require("./theme/overview-data");
 
 // Load configuration
 const CONFIG = loadConfig();
@@ -274,12 +276,27 @@ function generateUnifiedReport() {
 	// Read and embed reports as base64 (Blob URL approach - browser limit bypass)
 	console.log("📦 Creating self-contained unified report using Base64 + Blob URLs...");
 
+	const overview = buildOverview({
+		hasUI: hasUIReport,
+		hasAPI: hasAPIReport,
+		uiHistoryPath: "reports/ui-test-report/history.json",
+		apiHistoryPath: "reports/api-logs-report/history.json",
+	});
+
+	// Release Readiness + trends live on the UI report's own Overview (the page the report opens on).
+	function injectReleaseReadiness(uiHtml) {
+		const anchor = /(<div id="overviewTab"[^>]*>\s*<h2[^>]*>[^<]*<\/h2>)/;
+		if (!anchor.test(uiHtml)) return uiHtml;
+		return uiHtml.replace(anchor, (m) => `${m}<style>${overviewCss}</style>${overview.html}`);
+	}
+
 	let uiReportBase64 = null;
 	let apiReportBase64 = null;
 
 	if (hasUIReport) {
 		let uiHtml = fs.readFileSync(UI_REPORT, "utf-8");
 		// Minify HTML before encoding
+		uiHtml = injectReleaseReadiness(uiHtml);
 		uiHtml = minifyHtml(uiHtml);
 		uiReportBase64 = Buffer.from(uiHtml, "utf-8").toString("base64");
 		const originalSize = (fs.statSync(UI_REPORT).size / 1024).toFixed(0);
@@ -618,7 +635,7 @@ function generateUnifiedReport() {
                 display: none;
             }
         }
-    `)}</style>
+    `)}${""}</style><style id="tw-cockpit-shell">${cockpit.shellCss()}</style>
 </head>
 <body data-theme="dark">
     <div class="main-header">
@@ -637,8 +654,8 @@ function generateUnifiedReport() {
             ${
 							hasUIReport
 								? `
-			<button class="main-tab ${hasUIReport ? "active" : ""}" onclick="switchMainTab('ui')">
-	            <span class="main-tab-icon">🎨</span>
+			<button class="main-tab ${hasUIReport ? "active" : ""}" data-main="ui" onclick="switchMainTab('ui', this)">
+	            <span class="main-tab-icon">${cockpit.iconInline("ui")}</span>
 	            <span class="main-tab-text">UI Tests</span>
 	        </button>
 	        `
@@ -647,8 +664,8 @@ function generateUnifiedReport() {
             ${
 							hasAPIReport
 								? `
-			<button class="main-tab ${!hasUIReport ? "active" : ""}" onclick="switchMainTab('api')">
-	            <span class="main-tab-icon">🔌</span>
+			<button class="main-tab ${!hasUIReport ? "active" : ""}" data-main="api" onclick="switchMainTab('api', this)">
+	            <span class="main-tab-icon">${cockpit.iconInline("api")}</span>
 	            <span class="main-tab-text">API Tests</span>
 	        </button>
 	        `
@@ -656,7 +673,7 @@ function generateUnifiedReport() {
 						}
         </div>
 		<span class="header-controls">
-			<button id="themeToggle" class="theme-toggle" onclick="toggleTheme()"><span class="theme-toggle-option is-active">☀️</span><span class="theme-toggle-option">🌙</span></button>
+			<button id="themeToggle" class="theme-toggle" onclick="toggleTheme()"><span class="theme-toggle-option is-active">${cockpit.iconInline("sun")}</span><span class="theme-toggle-option">${cockpit.iconInline("moon")}</span></button>
 		</span>
     </div>
     
@@ -699,6 +716,10 @@ function generateUnifiedReport() {
     </div>
     
     <script>
+		const ICON_SUN = ${JSON.stringify(cockpit.iconInline("sun"))};
+		const ICON_MOON = ${JSON.stringify(cockpit.iconInline("moon"))};
+		const COCKPIT_BRIDGE_CSS = ${JSON.stringify({ dark: cockpit.bridgeCss("dark"), light: cockpit.bridgeCss("light") })};
+
 		function applyTheme(theme) {
 			const normalized = theme === 'light' ? 'light' : 'dark';
 			document.body.setAttribute('data-theme', normalized);
@@ -706,8 +727,8 @@ function generateUnifiedReport() {
 			const btn = document.getElementById('themeToggle');
 			if (btn) {
 				btn.innerHTML = normalized === 'light'
-					? '<span class="theme-toggle-option">☀️</span><span class="theme-toggle-option is-active">🌙</span>'
-					: '<span class="theme-toggle-option is-active">☀️</span><span class="theme-toggle-option">🌙</span>';
+					? '<span class="theme-toggle-option">' + ICON_SUN + '</span><span class="theme-toggle-option is-active">' + ICON_MOON + '</span>'
+					: '<span class="theme-toggle-option is-active">' + ICON_SUN + '</span><span class="theme-toggle-option">' + ICON_MOON + '</span>';
 			}
 
 			applyThemeToEmbeddedFrames(normalized);
@@ -739,6 +760,10 @@ function generateUnifiedReport() {
 		}
 
 		function getUnifiedBridgeCss() {
+			return getLegacyBridgeCss() + COCKPIT_BRIDGE_CSS.dark + COCKPIT_BRIDGE_CSS.light;
+		}
+
+		function getLegacyBridgeCss() {
 			return "html, body { transition: background-color 240ms ease, color 240ms ease, border-color 240ms ease, box-shadow 240ms ease; }\\n" +
 				"body[data-unified-theme='dark'] { background: #0b1020 !important; color: #f8fafc !important; }\\n" +
 				"body[data-unified-theme='light'] { background: #f8fbff !important; color: #0f172a !important; }\\n" +
@@ -1023,7 +1048,36 @@ function generateUnifiedReport() {
             }
         });
         
-        function switchMainTab(tabName) {
+        function openReportTab(tabName, key) {
+            const button = document.querySelector('.main-tab[data-main="' + tabName + '"]');
+            switchMainTab(tabName, button);
+            const selector = tabName === 'ui'
+                ? ".tab-button[data-tab='" + key + "']"
+                : ".tab-button[onclick*=\\"'" + key + "'\\"]";
+            let attempts = 0;
+            const timer = setInterval(function() {
+                attempts++;
+                try {
+                    const frame = document.getElementById(tabName + 'Frame');
+                    const doc = frame && frame.contentDocument;
+                    const target = doc && doc.readyState === 'complete' && doc.querySelector(selector);
+                    if (target) {
+                        clearInterval(timer);
+                        setTimeout(function() { target.click(); }, 150);
+                        return;
+                    }
+                } catch (e) {
+                    // frame not ready yet
+                }
+                if (attempts > 60) clearInterval(timer);
+            }, 100);
+        }
+
+        function openFailedTests(tabName) {
+            openReportTab(tabName, tabName === 'ui' ? 'failed' : 'failedApis');
+        }
+
+        function switchMainTab(tabName, clickedButton) {
             // Hide all iframes
             const allFrames = document.querySelectorAll('.iframe-content');
             allFrames.forEach(frame => frame.classList.remove('active'));
@@ -1041,7 +1095,8 @@ function generateUnifiedReport() {
             }
             
             // Activate clicked button
-            event.target.closest('.main-tab').classList.add('active');
+            const activeButton = clickedButton || document.querySelector('.main-tab[data-main="' + tabName + '"]');
+            if (activeButton) activeButton.classList.add('active');
         }
 	</script>
 </body>
