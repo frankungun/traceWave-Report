@@ -13,6 +13,9 @@ const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const { loadConfig } = require("./reportConfig");
+const { faviconLink } = require("./theme/branding");
+const { emojiIconScript, testDetailCss } = require("./theme/emoji-icons");
+const { TOKENS } = require("./theme/cockpit-theme");
 const { processHtmlForReport } = require("./utils/emojiNormalizer");
 
 // Load configuration
@@ -611,7 +614,7 @@ function renderSecurityPanel(securityLog) {
 			const pass = Number(row.pass || 0);
 			const warn = Number(row.warn || 0);
 			const fail = Number(row.fail || 0);
-			return `<div style="font-size: 12px; color: #020617 !important; -webkit-text-fill-color: #020617 !important; font-weight: 700; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">${escapeHtml(category)}: PASS ${pass}/${total} | WARN ${warn}/${total} | FAIL ${fail}/${total}</div>`;
+			return `<div style="font-size: 12px; color: var(--c-text,#1f2937) !important; -webkit-text-fill-color: var(--c-text,#1f2937) !important; font-weight: 700; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">${escapeHtml(category)}: PASS ${pass}/${total} | WARN ${warn}/${total} | FAIL ${fail}/${total}</div>`;
 		})
 		.join("");
 
@@ -620,34 +623,34 @@ function renderSecurityPanel(securityLog) {
 			? failed
 					.map(
 						(result) =>
-							`<div style="font-size: 12px; color: #7f1d1d !important; -webkit-text-fill-color: #7f1d1d !important; font-weight: 700; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">❌ [${escapeHtml(result.severity || "Unknown")}/${escapeHtml(result.category || "Unknown")}] ${escapeHtml(result.name || "Unnamed")}: ${escapeHtml(result.details || "")}</div>`
+							`<div style="font-size: 12px; color: var(--c-fail,#dc2626) !important; -webkit-text-fill-color: var(--c-fail,#dc2626) !important; font-weight: 700; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">❌ [${escapeHtml(result.severity || "Unknown")}/${escapeHtml(result.category || "Unknown")}] ${escapeHtml(result.name || "Unnamed")}: ${escapeHtml(result.details || "")}</div>`
 					)
 					.join("")
-			: "<div style=\"font-size:12px;color:#14532d !important;-webkit-text-fill-color:#14532d !important;font-weight:700;opacity:1 !important;text-shadow:none !important;\">No failed security checks.</div>";
+			: "<div style=\"font-size:12px;color:var(--c-pass,#15803d) !important;-webkit-text-fill-color:var(--c-pass,#15803d) !important;font-weight:700;opacity:1 !important;text-shadow:none !important;\">No failed security checks.</div>";
 
 	const warningRows =
 		warnings.length > 0
 			? warnings
 					.map(
 						(result) =>
-							`<div style="font-size: 12px; color: #78350f !important; -webkit-text-fill-color: #78350f !important; font-weight: 700; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">⚠️ [${escapeHtml(result.severity || "Unknown")}/${escapeHtml(result.category || "Unknown")}] ${escapeHtml(result.name || "Unnamed")}: ${escapeHtml(result.details || "")}</div>`
+							`<div style="font-size: 12px; color: var(--c-warn,#b45309) !important; -webkit-text-fill-color: var(--c-warn,#b45309) !important; font-weight: 700; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">⚠️ [${escapeHtml(result.severity || "Unknown")}/${escapeHtml(result.category || "Unknown")}] ${escapeHtml(result.name || "Unnamed")}: ${escapeHtml(result.details || "")}</div>`
 					)
 					.join("")
-			: "<div style=\"font-size:12px;color:#14532d !important;-webkit-text-fill-color:#14532d !important;font-weight:700;opacity:1 !important;text-shadow:none !important;\">No security warnings.</div>";
+			: "<div style=\"font-size:12px;color:var(--c-pass,#15803d) !important;-webkit-text-fill-color:var(--c-pass,#15803d) !important;font-weight:700;opacity:1 !important;text-shadow:none !important;\">No security warnings.</div>";
 
 	return `
-<details open style="background: #ffffff !important; color-scheme: light !important; forced-color-adjust: none !important; padding: 12px; border-radius: 6px; border: 1px solid #94a3b8 !important; margin-bottom: 6px; opacity: 1 !important;">
-	<summary style="cursor: pointer; font-weight: 800; color: #020617 !important; -webkit-text-fill-color: #020617 !important; font-size: 13px; user-select: none; list-style: none; display: block; opacity: 1 !important; text-shadow: none !important;">
+<details open style="background: var(--c-card,#fff) !important; padding: 12px; border-radius: 6px; border: 1px solid var(--c-border,#d8dee6) !important; margin-bottom: 6px; opacity: 1 !important;">
+	<summary style="cursor: pointer; font-weight: 800; color: var(--c-text,#1f2937) !important; -webkit-text-fill-color: var(--c-text,#1f2937) !important; font-size: 13px; user-select: none; list-style: none; display: block; opacity: 1 !important; text-shadow: none !important;">
         🛡️ Security Summary | Score ${score}/100 (${grade}) | PASS ${counts.pass || 0} • WARN ${counts.warn || 0} • FAIL ${counts.fail || 0}
     </summary>
-	<div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #cbd5e1 !important; opacity: 1 !important;">
-        <div style="margin-bottom: 8px;">${categoryRows || "<div style='font-size:10px;color:#475569;'>No category data.</div>"}</div>
-		<div style="background: #fff7ed !important; border: 1px solid #fdba74 !important; border-radius: 4px; padding: 8px; margin-bottom: 6px; opacity: 1 !important; color-scheme: light !important; forced-color-adjust: none !important;">
-			<div style="font-size: 12px; font-weight: 800; color: #7c2d12 !important; -webkit-text-fill-color: #7c2d12 !important; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">Failed Checks</div>
+	<div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--c-border,#d8dee6) !important; opacity: 1 !important;">
+        <div style="margin-bottom: 8px;">${categoryRows || "<div style='font-size:10px;color:var(--c-muted,#64748b);'>No category data.</div>"}</div>
+		<div style="background: var(--c-surface,#f1f5f9) !important; border: 1px solid var(--c-border,#d8dee6) !important; border-radius: 4px; padding: 8px; margin-bottom: 6px; opacity: 1 !important; forced-color-adjust: none !important;">
+			<div style="font-size: 12px; font-weight: 800; color: var(--c-text,#1f2937) !important; -webkit-text-fill-color: var(--c-text,#1f2937) !important; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">Failed Checks</div>
             ${failedRows}
         </div>
-		<div style="background: #fffbeb !important; border: 1px solid #facc15 !important; border-radius: 4px; padding: 8px; opacity: 1 !important; color-scheme: light !important; forced-color-adjust: none !important;">
-			<div style="font-size: 12px; font-weight: 800; color: #78350f !important; -webkit-text-fill-color: #78350f !important; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">Warnings</div>
+		<div style="background: var(--c-surface,#f1f5f9) !important; border: 1px solid var(--c-border,#d8dee6) !important; border-radius: 4px; padding: 8px; opacity: 1 !important; forced-color-adjust: none !important;">
+			<div style="font-size: 12px; font-weight: 800; color: var(--c-warn,#b45309) !important; -webkit-text-fill-color: var(--c-warn,#b45309) !important; margin-bottom: 4px; opacity: 1 !important; text-shadow: none !important;">Warnings</div>
             ${warningRows}
         </div>
     </div>
@@ -891,7 +894,7 @@ function generateLocalReport() {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
     <title>${CONFIG.general.reportTitle} - Local & Light Mode</title>
-	<link rel="icon" type="${faviconType}" href="${faviconHref}">
+	${faviconLink(CONFIG)}
 	<style>
 		@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@400;600;700&display=swap');
 
@@ -1576,47 +1579,85 @@ function generateLocalReport() {
 			word-break: break-word;
 			line-height: 1.7;
 		}
+
+/* ===== traceWave unified look (overrides legacy neon) ===== */
+body[data-theme="light"]{--c-bg:${TOKENS.light.bg};--c-card:${TOKENS.light.card};--c-surface:${TOKENS.light.surface};--c-border:${TOKENS.light.border};--c-text:${TOKENS.light.text};--c-muted:${TOKENS.light.muted};--c-accent:${TOKENS.light.accent};--c-pass:${TOKENS.light.pass};--c-fail:${TOKENS.light.fail};--c-warn:${TOKENS.light.warn};}
+body[data-theme="dark"]{--c-bg:${TOKENS.dark.bg};--c-card:${TOKENS.dark.card};--c-surface:${TOKENS.dark.surface};--c-border:${TOKENS.dark.border};--c-text:${TOKENS.dark.text};--c-muted:${TOKENS.dark.muted};--c-accent:${TOKENS.dark.accent};--c-pass:${TOKENS.dark.pass};--c-fail:${TOKENS.dark.fail};--c-warn:${TOKENS.dark.warn};}
+body{background:var(--c-bg) !important;color:var(--c-text) !important;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif !important;}
+body::before,body::after{display:none !important;}
+.container{max-width:1200px;margin:0 auto;padding:16px !important;}
+.lc-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;background:var(--c-card);border:1px solid var(--c-border);border-radius:10px;padding:14px 16px;margin-bottom:12px;}
+.lc-brand{display:flex;align-items:center;gap:12px;} .lc-logo{width:36px;height:36px;object-fit:contain;flex:none;}
+.lc-title{font-size:20px;font-weight:700;line-height:1.1;} .lc-title b{color:var(--c-accent);} .lc-sub{font-size:13px;color:var(--c-muted);margin-top:2px;}
+.lc-ctl{display:flex;align-items:center;gap:8px;}
+.lc-badge{font-size:11px;font-weight:600;letter-spacing:.06em;padding:4px 10px;border-radius:8px;border:1px solid var(--c-border);color:var(--c-text);background:var(--c-surface);}
+.lc-theme{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:8px;border:1px solid var(--c-border);background:var(--c-card);color:var(--c-text);cursor:pointer;}
+.lc-meta{flex-basis:100%;display:flex;justify-content:space-between;border-top:1px solid var(--c-border);padding-top:10px;font-size:12px;color:var(--c-muted);}
+.stats-grid{display:grid !important;grid-template-columns:repeat(auto-fit,minmax(150px,1fr)) !important;gap:10px !important;margin-bottom:12px !important;}
+.stat-card{background:var(--c-card) !important;border:1px solid var(--c-border) !important;border-radius:10px !important;box-shadow:none !important;padding:12px 14px !important;transform:none !important;border-left:1px solid var(--c-border) !important;}
+.stat-card::before,.stat-card::after{display:none !important;}
+.stat-card h3{font-size:13px !important;font-weight:500 !important;color:var(--c-muted) !important;text-transform:none !important;letter-spacing:0 !important;margin:0 0 6px !important;}
+.stat-card .value{font-size:24px !important;font-weight:600 !important;color:var(--c-text) !important;font-family:inherit !important;font-variant-numeric:tabular-nums;text-shadow:none !important;}
+.stat-card.success .value{color:var(--c-pass) !important;} .stat-card.error .value{color:var(--c-fail) !important;} .stat-card.warning .value{color:var(--c-warn) !important;}
+.progress-bar{height:4px !important;background:var(--c-fail) !important;border-radius:2px !important;margin-top:8px !important;overflow:hidden;box-shadow:none !important;} .progress-fill{background:var(--c-pass) !important;height:100% !important;box-shadow:none !important;}
+.content{background:var(--c-card) !important;border:1px solid var(--c-border) !important;border-radius:10px !important;box-shadow:none !important;padding:16px !important;}
+.lc-h2{display:flex;align-items:center;gap:8px;font-size:18px !important;font-weight:600 !important;color:var(--c-text) !important;margin:0 0 12px !important;text-shadow:none !important;} .lc-count{margin-left:auto;font-size:13px;font-weight:400;color:var(--c-muted);}
+.filter-container{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;}
+.filter-input,#statusFilter{background:var(--c-card) !important;color:var(--c-text) !important;border:1px solid var(--c-border) !important;border-radius:999px !important;padding:8px 14px !important;font-size:13px !important;box-shadow:none !important;}
+.filter-input{flex:1;min-width:200px;} .clear-filter-btn{background:var(--c-card) !important;color:var(--c-text) !important;border:1px solid var(--c-border) !important;border-radius:999px !important;padding:8px 14px !important;font-size:13px !important;box-shadow:none !important;cursor:pointer;}
+#testList>details,#testList details[style*="margin-bottom: 20px"]{background:var(--c-card) !important;border:1px solid var(--c-border) !important;border-radius:8px !important;margin-bottom:10px !important;overflow:hidden;}
+#testList details[style*="margin-bottom: 20px"]>summary{background:var(--c-surface) !important;color:var(--c-text) !important;font-size:14px !important;font-weight:600 !important;padding:10px 14px !important;border-radius:0 !important;}
+#testList details[style*="margin-bottom: 20px"]>summary span[style*="font-size: 12px"]{color:var(--c-muted) !important;font-size:11px !important;}
+#testList details[style*="margin-bottom: 20px"]>summary span[style*="font-size: 12px"] span{font-weight:500 !important;}
+#testList details[style*="margin-bottom: 20px"]>div{padding:0 !important;background:transparent !important;}
+.test-row{background:transparent !important;border:0 !important;border-top:1px solid var(--c-border) !important;border-radius:0 !important;box-shadow:none !important;margin:0 !important;}
+.test-header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:12px 14px !important;background:transparent !important;cursor:pointer;border:0 !important;box-shadow:none !important;transform:none !important;}
+.test-header:hover{background:var(--c-surface) !important;}
+.test-name{flex:1;min-width:220px;font-size:13px !important;font-weight:500 !important;color:var(--c-text) !important;text-shadow:none !important;overflow-wrap:anywhere;}
+.test-meta{display:flex;gap:12px;font-size:11px !important;color:var(--c-muted) !important;font-family:inherit !important;} .test-meta span{color:var(--c-muted) !important;background:transparent !important;border:0 !important;padding:0 !important;display:inline-flex;align-items:center;gap:4px;}
+.test-status{order:2;margin-left:auto;font-size:12px !important;font-weight:500 !important;background:transparent !important;border:0 !important;box-shadow:none !important;padding:0 !important;display:inline-flex;align-items:center;gap:6px;text-shadow:none !important;color:var(--c-muted) !important;}
+.test-status.success{color:var(--c-pass) !important;} .test-status.error{color:var(--c-fail) !important;} .test-status.warning{color:var(--c-warn) !important;}
+.test-details{background:var(--c-surface) !important;border-top:1px solid var(--c-border) !important;padding:12px 14px !important;color:var(--c-text) !important;}
+.test-details *{text-shadow:none !important;}
+.terminal-error{background:var(--c-card) !important;border:1px solid var(--c-border) !important;border-radius:8px !important;padding:0 !important;box-shadow:none !important;}
+.terminal-error>summary{padding:12px 14px !important;}
+.terminal-error>div{margin:0 !important;padding:12px 14px !important;border-top:1px solid var(--c-border) !important;}
+.terminal-dots{display:none !important;} .terminal-header{background:transparent !important;border:0 !important;padding:0 !important;}
+.terminal-title{color:var(--c-text) !important;font-size:13px !important;font-weight:600 !important;} .terminal-error-content{color:var(--c-text) !important;background:transparent !important;font-size:12px !important;}
+.test-details img{border:1px solid var(--c-border) !important;border-radius:8px !important;}
+.test-details button{background:var(--c-card) !important;color:var(--c-text) !important;border:1px solid var(--c-border) !important;border-radius:8px !important;box-shadow:none !important;}
+.test-details details{margin-bottom:8px !important;} .test-details details>summary{list-style:none;}
+.tag-badge,.test-tag{background:var(--c-surface) !important;color:var(--c-muted) !important;border:1px solid var(--c-border) !important;border-radius:999px !important;box-shadow:none !important;}
+.footer,.container>div:last-child{color:var(--c-muted) !important;}
+.test-details details{background:var(--c-card) !important;border:1px solid var(--c-border) !important;border-radius:8px !important;padding:0 !important;}
+.test-details details>summary{display:flex !important;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px !important;font-size:13px !important;font-weight:600 !important;color:var(--c-text) !important;background:transparent !important;}
+.test-details details>summary::-webkit-details-marker{display:none;}
+.test-details details>summary span{color:inherit !important;-webkit-text-fill-color:currentColor !important;}
+.test-details details>div{margin:0 !important;padding:12px 14px !important;border-top:1px solid var(--c-border) !important;}
+
+.api-method{--m:var(--c-muted);display:inline-flex;align-items:center;font-size:11px;font-weight:600;line-height:1.5;letter-spacing:.02em;padding:0 8px;border-radius:999px;background:color-mix(in srgb,var(--m) 14%,transparent) !important;color:var(--m) !important;border:1px solid color-mix(in srgb,var(--m) 35%,transparent) !important;}
+.api-method.get{--m:var(--c-pass);}.api-method.post{--m:var(--c-accent);}.api-method.put,.api-method.patch{--m:var(--c-warn);}.api-method.delete{--m:var(--c-fail);}
+.test-details [style*="background"]:not(img):not(video){background:var(--c-card) !important;border-color:var(--c-border) !important;}
+.test-details div[style*="Video Recording"],.test-details div:has(>video){background:var(--c-card) !important;border:1px solid var(--c-border) !important;border-radius:8px !important;}
+body[data-theme="dark"] .test-details details div *:not(.twi):not(.twi *):not(.api-method):not(svg):not(path){color:var(--c-text) !important;-webkit-text-fill-color:currentColor !important;}
+body[data-theme="dark"] #testList details[style*="margin-bottom: 20px"]>summary span[style*="font-size: 12px"] span:last-child{color:var(--c-text) !important;}
+body[data-theme="dark"] .test-details div:has(>video) *:not(video){color:var(--c-text) !important;-webkit-text-fill-color:currentColor !important;}
+body[data-theme="dark"] .test-details video{background:#000;}
+${testDetailCss}
     </style>
 </head>
-<body data-theme="dark">
+<body data-theme="light">
     <div class="container">
-        <div class="header">
-            <h1>
+        <div class="lc-head">
+            <div class="lc-brand">
                 ${
 									CONFIG.branding?.logoUrl
-										? `<img src="${CONFIG.branding.logoUrl}" alt="Logo" class="header-logo" style="width: 32px; height: 32px; object-fit: contain;">`
-										: `<svg class="header-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480">
-                        <ellipse cx="80" cy="60" rx="55" ry="45" fill="#e9b00f"/>
-                        <ellipse cx="350" cy="60" rx="50" ry="50" fill="#e9b00f"/>
-                        <ellipse cx="135" cy="160" rx="45" ry="35" fill="#e9b00f"/>
-                        <ellipse cx="243" cy="160" rx="40" ry="30" fill="#e9b00f"/>
-                        <ellipse cx="353" cy="160" rx="40" ry="30" fill="#e9b00f"/>
-                        <ellipse cx="570" cy="160" rx="50" ry="35" fill="#e9b00f"/>
-                        <ellipse cx="260" cy="230" rx="35" ry="25" fill="#e9b00f"/>
-                        <ellipse cx="365" cy="230" rx="35" ry="25" fill="#e9b00f"/>
-                        <ellipse cx="445" cy="230" rx="35" ry="25" fill="#e9b00f"/>
-                        <ellipse cx="535" cy="230" rx="35" ry="25" fill="#e9b00f"/>
-                        <ellipse cx="195" cy="280" rx="30" ry="20" fill="#e9b00f"/>
-                        <ellipse cx="273" cy="280" rx="25" ry="20" fill="#e9b00f"/>
-                        <ellipse cx="355" cy="280" rx="25" ry="20" fill="#e9b00f"/>
-                        <ellipse cx="505" cy="280" rx="30" ry="20" fill="#e9b00f"/>
-                        <ellipse cx="215" cy="310" rx="25" ry="18" fill="#e9b00f"/>
-                        <ellipse cx="285" cy="310" rx="20" ry="15" fill="#e9b00f"/>
-                        <ellipse cx="420" cy="310" rx="25" ry="18" fill="#e9b00f"/>
-                        <ellipse cx="485" cy="310" rx="25" ry="18" fill="#e9b00f"/>
-                        <ellipse cx="230" cy="340" rx="20" ry="15" fill="#e9b00f"/>
-                        <ellipse cx="350" cy="340" rx="20" ry="15" fill="#e9b00f"/>
-                        <ellipse cx="415" cy="340" rx="20" ry="15" fill="#e9b00f"/>
-                        <ellipse cx="350" cy="365" rx="18" ry="12" fill="#e9b00f"/>
-                    </svg>`
+										? `<img src="${CONFIG.branding.logoUrl}" alt="Logo" class="lc-logo"><div><div class="lc-title">${CONFIG.general.reportTitle}</div><div class="lc-sub">Local Test Report</div></div>`
+										: `<svg class="lc-logo" viewBox="0 0 64 64" role="img" aria-label="traceWave"><rect width="64" height="64" rx="15" fill="#2f5be6"/><path d="M12 33h7l6-14 9 26 6-17 4 5h8" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="33" r="3.2" fill="#fff"/><circle cx="52" cy="29" r="3.2" fill="#fff"/></svg><div><div class="lc-title">trace<b>Wave</b></div><div class="lc-sub">${CONFIG.general.reportTitle} · Local Test Report</div></div>`
 								}
-                ${CONFIG.general.reportTitle}
-				<span class="header-controls">
-					<span class="local-badge">🔧 Local Neon Mode</span>
-					<button id="themeToggle" class="theme-toggle" onclick="toggleTheme()">☀️ Light Neon</button>
-				</span>
-            </h1>
-            <p>Generated: ${timestamp} | Local & Lightweight mode for local development</p>
+            </div>
+            <div class="lc-ctl"><span class="lc-badge">LOCAL</span><button id="themeToggle" class="lc-theme" type="button" aria-label="Toggle theme" onclick="toggleTheme()"></button></div>
+            <div class="lc-meta"><span>${timestamp}</span><span>Lightweight report</span></div>
         </div>
         
         <div class="stats-grid">
@@ -1636,9 +1677,9 @@ function generateLocalReport() {
                 <h3>⏭️ Skipped</h3>
                 <div class="value">${summary.skipped}</div>
             </div>
-            <div class="stat-card" style="border-left-color: #3b82f6;">
+            <div class="stat-card">
                 <h3>🔄 Retries</h3>
-                <div class="value" style="color: #3b82f6;">${totalRetries}</div>
+                <div class="value">${totalRetries}</div>
             </div>
             <div class="stat-card">
                 <h3>⏱️ Duration</h3>
@@ -1682,10 +1723,10 @@ function generateLocalReport() {
 										.join("");
 									return `<div style="margin-bottom: 20px; padding: 14px 16px; background: #fff7ed; border: 1px solid ${primaryColor}; border-radius: 8px;"><div style="font-size: 11px; font-weight: 600; color: #6b7280; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.5px;">📈 Hub success trend</div><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 4px;">${trendBarsTop}</div></div>`;
 								})()}
-            <h2>🧪 All Tests</h2>
+            <h2 class="lc-h2">🧪 Test Results <span class="lc-count">${summary.tests} test${summary.tests === 1 ? "" : "s"}</span></h2>
             
             <div class="filter-container">
-                <input type="text" id="testFilter" class="filter-input" placeholder="🔍 Filter by test name, module, or tag...">
+                <input type="text" id="testFilter" class="filter-input" placeholder="🔍 Search by test name, module or tag...">
                 <select id="statusFilter" onchange="filterByStatus(this.value)">
                     <option value="all">All Status</option>
                     <option value="passed">✅ Passed</option>
@@ -1949,7 +1990,7 @@ function generateLocalReport() {
 														<span class="terminal-dot yellow"></span>
 														<span class="terminal-dot green"></span>
 													</span>
-													<span class="terminal-title">WHY TEST FAILED</span>
+													<span class="terminal-title">Failure Details</span>
 												</div>
 											</summary>
 											<div style="margin-top: 8px; padding-top: 10px; border-top: 1px solid rgba(255, 51, 102, 0.25);">
@@ -2222,7 +2263,7 @@ function generateLocalReport() {
                                             <div style="margin-bottom: 8px; padding: 12px; background: white; border-radius: 6px; border: 1px solid #fca5a5;">
                                                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                                                     <div style="display: flex; align-items: center; gap: 8px;">
-                                                        <span style="background: ${methodColor}; color: white; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 600;">${api.method || "N/A"}</span>
+                                                        <span class="api-method ${String(api.method || "").toLowerCase()}">${api.method || "N/A"}</span>
                                                         <span style="font-size: 11px; color: #991b1b; font-weight: 600;">Status: ${(() => {
 																													// Try to extract status from errorText if statusCode is not available
 																													if (api.statusCode) return api.statusCode;
@@ -2274,7 +2315,7 @@ function generateLocalReport() {
                                             <div style="margin-bottom: 8px; padding: 12px; background: white; border-radius: 6px; border: 1px solid #86efac;">
                                                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                                                     <div style="display: flex; align-items: center; gap: 8px;">
-                                                        <span style="background: ${methodColor}; color: white; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 600;">${api.method || "N/A"}</span>
+                                                        <span class="api-method ${String(api.method || "").toLowerCase()}">${api.method || "N/A"}</span>
                                                         <span style="font-size: 11px; color: #15803d; font-weight: 600;">Status: ${api.status || api.statusCode || "N/A"}</span>
                                                     </div>
                                                     <span style="font-size: 10px; color: #6b7280;">${api.duration ? api.duration.toFixed(0) + "ms" : ""}</span>
@@ -2346,13 +2387,7 @@ function generateLocalReport() {
 			document.body.setAttribute('data-theme', normalized);
 
 			const btn = document.getElementById('themeToggle');
-			if (btn) {
-				if (normalized === 'light') {
-					btn.textContent = '🌙 Dark Neon';
-				} else {
-					btn.textContent = '☀️ Light Neon';
-				}
-			}
+			if (btn) { btn.innerHTML = normalized === 'light' ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>' : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'; }
 		}
 
 		function toggleTheme() {
@@ -2367,11 +2402,11 @@ function generateLocalReport() {
 		}
 
 		(function initTheme() {
-			let savedTheme = 'dark';
+			let savedTheme = 'light';
 			try {
-				savedTheme = localStorage.getItem('tracewave-local-theme') || 'dark';
+				savedTheme = localStorage.getItem('tracewave-local-theme') || 'light';
 			} catch (e) {
-				savedTheme = 'dark';
+				savedTheme = 'light';
 			}
 			applyTheme(savedTheme);
 		})();
@@ -2527,7 +2562,7 @@ function generateLocalReport() {
     <footer style="text-align: center; padding: 10px; font-size: 9px; color: #9ca3af; margin-top: 20px;">
         <a href="mailto:frank.ungun@gmail.com" style="color: #9ca3af; text-decoration: none;">All rights reserved © 2025</a>
     </footer>
-</body>
+${emojiIconScript}</body>
 </html>
     `;
 
