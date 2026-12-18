@@ -482,9 +482,11 @@ function healthCardUnsafe(insight, total) {
 	if (!m) {
 		return `<section class="th-card"><div class="th-head"><h3>Test Health Status</h3>${button}</div><div class="th-fallback"><strong>${esc(insight?.title || "")}</strong> ${insight?.message || ""}</div></section>`;
 	}
-	const tone = m.passRate >= 90 ? "pass" : m.passRate >= 70 ? "warn" : "fail";
-	const label = m.passRate >= 90 ? "Healthy" : "Needs Attention";
-	const icon = m.passRate >= 90 ? "pass" : "warn";
+	// Any failed test means the run is not healthy, whatever the pass rate.
+	const healthy = m.failed === 0 && m.passRate >= 90;
+	const tone = healthy ? "pass" : m.passRate >= 70 ? "warn" : "fail";
+	const label = healthy ? "Healthy" : m.passRate >= 70 ? "Needs Attention" : "Critical";
+	const icon = healthy ? "pass" : "warn";
 	const c = m.compare;
 	const arrow = (v) => (v > 0 ? "↑" : v < 0 ? "↓" : "→");
 	// Lower is better for failures and durations: an increase is red, a decrease is green.
@@ -495,9 +497,8 @@ function healthCardUnsafe(insight, total) {
 			? ""
 			: `<svg class="th-trend" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${v > 0 ? "M3 17l6-6 4 4 8-8M15 7h6v6" : "M3 7l6 6 4-4 8 8M15 17h6v-6"}"/></svg>`;
 	const delta = (v) => (c ? `<span class="th-delta ${toneOf(v)}">${arrow(v)} ${Math.abs(v)}%</span>` : "");
-	const failedValue = c
-		? `<span class="th-big ${toneOf(c.fail)}">${esc(pctText(c.fail))}${trendSvg(c.fail)}</span>`
-		: `<span class="th-big ${m.failed > 0 ? "fail" : ""}">${m.failed}</span>`;
+	const failedValue = `<span class="th-big ${m.failed > 0 ? "fail" : ""}">${m.failed}</span>${c && c.fail !== 0 ? ` ${delta(c.fail)}` : ""}`;
+	const failedSub = c ? (c.fail === 0 ? "same as previous run" : "vs. previous run") : "this run";
 	const sub = c ? "vs. previous run" : "this run";
 	return `<section class="th-card">
 <div class="th-head"><h3>Test Health Status</h3>${button}</div>
@@ -507,7 +508,7 @@ function healthCardUnsafe(insight, total) {
 		<div class="th-text">${m.passed} of ${m.tests} tests passed (${m.passRate.toFixed(1)}%)</div>
 	</div>
 	<div class="th-metrics">
-		<div class="th-metric"><div class="th-label">Failed Tests</div>${failedValue}<div class="th-sub">${sub}</div></div>
+		<div class="th-metric"><div class="th-label">Failed Tests</div>${failedValue}<div class="th-sub">${failedSub}</div></div>
 		<div class="th-metric"><div class="th-label">Total Duration</div><div><span class="th-big">${esc(fmtSec(m.totalDurationMs))}</span> ${delta(c ? c.duration : 0)}</div><div class="th-sub">${sub}</div></div>
 		<div class="th-metric"><div class="th-label">Avg. Test Duration</div><div><span class="th-big">${esc((m.avgDurationMs / 1000).toFixed(1))}s</span> ${delta(c ? c.avg : 0)}</div><div class="th-sub">${sub}</div></div>
 	</div>

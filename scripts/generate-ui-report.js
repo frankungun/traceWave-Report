@@ -1137,8 +1137,9 @@ function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurr
 
 	if (shouldShow("enableOverallHealth")) {
 		insights.push({
-			type: passRate >= 90 ? "success" : passRate >= 70 ? "warning" : "critical",
-			icon: passRate >= 90 ? "✅" : passRate >= 70 ? "⚠️" : "🚨",
+			// Any failed test means the run is not healthy, whatever the pass rate.
+			type: passRate >= 90 && (current.failed || 0) === 0 ? "success" : passRate >= 70 ? "warning" : "critical",
+			icon: passRate >= 90 && (current.failed || 0) === 0 ? "✅" : passRate >= 70 ? "⚠️" : "🚨",
 			title: "Overall Test Health",
 			metrics: {
 				passed: current.passed || 0,
