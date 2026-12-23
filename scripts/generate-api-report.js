@@ -521,14 +521,16 @@ function calculateStats(logs) {
 		failedTests: [],
 	};
 
+	let totalDurationMs = 0;
+
 	logs.forEach((log) => {
 		stats.totalApis += log.summary.totalApis;
 		stats.totalFailed += log.summary.totalFailed;
 		stats.totalSuccessful += log.summary.totalSuccessful;
 
-		if (log.summary.avgDuration > stats.avgDuration) {
-			stats.avgDuration = log.summary.avgDuration;
-		}
+		// Weighted by call count: sum of all call durations / number of calls
+		// (each test's avgDuration covers its own totalApis calls).
+		totalDurationMs += (log.summary.avgDuration || 0) * (log.summary.totalApis || 0);
 		if (log.summary.maxDuration > stats.maxDuration) {
 			stats.maxDuration = log.summary.maxDuration;
 		}
@@ -548,6 +550,8 @@ function calculateStats(logs) {
 			});
 		}
 	});
+
+	stats.avgDuration = stats.totalApis > 0 ? Math.round(totalDurationMs / stats.totalApis) : 0;
 
 	return stats;
 }
