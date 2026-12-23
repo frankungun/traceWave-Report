@@ -5,6 +5,7 @@
  */
 const fs = require("fs");
 const path = require("path");
+const { checkRunCompatibility } = require("../utils/run-compatibility");
 
 const FAILED_STATUSES = new Set(["failed", "timedOut", "interrupted"]);
 
@@ -224,6 +225,8 @@ function buildOverviewUnsafe({ hasUI, hasAPI, uiHistoryPath, apiHistoryPath, his
 	const apiRuns = cleanRuns(apiHistory);
 	const uiRate = uiRuns.map((r) => pct(r.stats?.summary?.passed || 0, r.stats?.summary?.tests || 0));
 	const uiDur = uiRuns.map((r) => (r.stats?.summary?.duration ?? null));
+	const uiScope = checkRunCompatibility(uiRuns[uiRuns.length - 1]?.stats?.tests, uiRuns[uiRuns.length - 2]?.stats?.tests);
+	const uiScopeChanged = !uiScope.compatible;
 	const apiRate2 = apiRuns.map((r) => {
 		const logs = (Array.isArray(r.logs) ? r.logs : []).filter(isApiLog);
 		return pct(logs.filter((l) => !isFailedTestLog(l)).length, logs.length);
@@ -302,7 +305,7 @@ function buildOverviewUnsafe({ hasUI, hasAPI, uiHistoryPath, apiHistoryPath, his
 		</section>
 		<section class="ov-card">
 			<h3>UI Execution Time <span class="ov-note">vs previous run</span></h3>
-			${hasUI ? `${delta(last(uiDur), prev(uiDur), true)}${uiTime}` : `<div class="ov-empty">No UI report</div>`}
+			${hasUI ? `${uiScopeChanged ? `<span class="ov-delta">scope changed (${uiScope.previousCount} \u2192 ${uiScope.currentCount} tests), duration not compared</span>` : delta(last(uiDur), prev(uiDur), true)}${uiTime}` : `<div class="ov-empty">No UI report</div>`}
 		</section>
 		<section class="ov-card">
 			<h3>API Response Time <span class="ov-note">avg per run, vs previous run</span></h3>
@@ -506,9 +509,11 @@ function healthCardUnsafe(insight, total) {
 			? ""
 			: `<svg class="th-trend" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${v > 0 ? "M3 17l6-6 4 4 8-8M15 7h6v6" : "M3 7l6 6 4-4 8 8M15 17h6v-6"}"/></svg>`;
 	const delta = (v) => (c ? `<span class="th-delta ${toneOf(v)}">${arrow(v)} ${Math.abs(v)}%</span>` : "");
+	// Scope changed vs the previous run: durations are not comparable, so show that instead of a percentage.
+	const scopeNote = c && c.scopeChanged ? `<span class="th-delta muted" title="Previous run had ${c.previousTests} tests, this run has ${c.currentTests}">scope changed</span>` : "";
 	const failedValue = `<span class="th-big ${m.failed > 0 ? "fail" : ""}">${m.failed}</span>${c && c.fail !== 0 ? ` ${delta(c.fail)}` : ""}`;
 	const failedSub = c ? (c.fail === 0 ? "same as previous run" : "vs. previous run") : "this run";
-	const sub = c ? "vs. previous run" : "this run";
+	const sub = c ? (c.scopeChanged ? "scope changed vs. previous run" : "vs. previous run") : "this run";
 	return `<section class="th-card">
 <div class="th-head"><h3>Test Health Status</h3>${button}</div>
 <div class="th-body">
@@ -518,8 +523,8 @@ function healthCardUnsafe(insight, total) {
 	</div>
 	<div class="th-metrics">
 		<div class="th-metric"><div class="th-label">Failed Tests</div>${failedValue}<div class="th-sub">${failedSub}</div></div>
-		<div class="th-metric"><div class="th-label">Total Duration</div><div><span class="th-big">${esc(fmtSec(m.totalDurationMs))}</span> ${delta(c ? c.duration : 0)}</div><div class="th-sub">${sub}</div></div>
-		<div class="th-metric"><div class="th-label">Avg. Test Duration</div><div><span class="th-big">${esc((m.avgDurationMs / 1000).toFixed(1))}s</span> ${delta(c ? c.avg : 0)}</div><div class="th-sub">${sub}</div></div>
+		<div class="th-metric"><div class="th-label">Total Duration</div><div><span class="th-big">${esc(fmtSec(m.totalDurationMs))}</span> ${c && c.scopeChanged ? scopeNote : delta(c ? c.duration : 0)}</div><div class="th-sub">${sub}</div></div>
+		<div class="th-metric"><div class="th-label">Avg. Test Duration</div><div><span class="th-big">${esc((m.avgDurationMs / 1000).toFixed(1))}s</span> ${c && c.scopeChanged ? scopeNote : delta(c ? c.avg : 0)}</div><div class="th-sub">${sub}</div></div>
 	</div>
 </div>
 </section>`;
@@ -1021,6 +1026,7 @@ function uiHistoryPanelUnsafe({ history, formatDuration, maxRuns }) {
 		failed: r.stats.summary.failed || 0,
 		duration: r.stats.summary.duration || 0,
 		retries: r.stats.totalRetries || 0,
+		tests_list: Array.isArray(r.stats.tests) ? r.stats.tests : undefined,
 	}));
 	if (runs.length < 2) return "";
 	const fmt = typeof formatDuration === "function" ? formatDuration : (ms) => `${(ms / 1000).toFixed(1)}s`;
@@ -1028,6 +1034,16 @@ function uiHistoryPanelUnsafe({ history, formatDuration, maxRuns }) {
 	const last = runs[runs.length - 1], prev = runs[runs.length - 2];
 	const rateOf = (r) => (r.tests ? Math.round((r.passed / r.tests) * 1000) / 10 : 0);
 	const rate = rateOf(last);
+	// Execution Compatibility Check: a duration delta is only shown between runs of the same scope.
+	const compat = checkRunCompatibility(last.tests_list, prev.tests_list);
+	const durationDelta = compat.compatible
+		? deltaText(last.duration, prev.duration, "", true)
+		: `Scope changed (${prev.tests} \u2192 ${last.tests} tests)`;
+	const durationSub = !compat.compatible && compat.likeForLike
+		? `Like-for-like (${compat.likeForLike.tests} shared tests): ${deltaText(compat.likeForLike.currentMs, compat.likeForLike.previousMs, "", true)}`
+		: !compat.compatible
+			? "Not comparable with the previous run"
+			: undefined;
 	return tcPanel({
 		icon: "history",
 		title: "Test Execution History",
@@ -1035,7 +1051,7 @@ function uiHistoryPanelUnsafe({ history, formatDuration, maxRuns }) {
 		right: `Last ${runs.length} runs`,
 		cards: [
 			tcCard({ icon: "activity", title: "Pass Rate", value: `${rate}%`, tone: rate >= 90 ? "pass" : rate >= 70 ? "warn" : "fail", right: deltaText(rate, rateOf(prev), " pts"), chart: tcChart({ type: "line", values: runs.map(rateOf), color: rate >= 90 ? "var(--c-pass,#15803d)" : "var(--c-warn,#b45309)" }), labels }),
-			tcCard({ icon: "clock", title: "Execution Time", value: fmt(last.duration), right: deltaText(last.duration, prev.duration, "", true), chart: tcChart({ type: "line", values: runs.map((r) => r.duration), color: "var(--c-accent,#2563eb)" }), labels }),
+			tcCard({ icon: "clock", title: "Execution Time", value: fmt(last.duration), right: durationDelta, sub: durationSub, chart: tcChart({ type: "line", values: runs.map((r) => r.duration), color: "var(--c-accent,#2563eb)" }), labels }),
 			tcCard({ icon: "circleX", title: "Failed Tests", value: String(last.failed), tone: last.failed ? "fail" : "pass", right: deltaText(last.failed, prev.failed), chart: tcChart({ type: "bar", values: runs.map((r) => r.failed), color: "var(--c-fail,#dc2626)" }), labels }),
 			tcCard({ icon: "refresh", title: "Retries", value: String(last.retries), tone: last.retries ? "warn" : "pass", right: deltaText(last.retries, prev.retries), chart: tcChart({ type: "line", values: runs.map((r) => r.retries), color: "var(--c-pass,#15803d)" }), labels }),
 		],

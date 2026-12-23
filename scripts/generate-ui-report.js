@@ -14,6 +14,7 @@ const path = require("path");
 const { getChartJsScriptTag } = require("./utils/chartjs-inline");
 const { execFileSync } = require("child_process");
 const { generateAdvancedAIInsights } = require("./advanced-ai-insights");
+const { checkRunCompatibility } = require("./utils/run-compatibility");
 const { loadConfig } = require("./reportConfig");
 const { insightsPanel, insightsCss, uiHistoryPanel, sectionHead, trendCss, kpiBlock, kpiCss, securityTab, securityCss, healthCard, healthCss } = require("./theme/overview-data");
 const { processHtmlForReport } = require("./utils/emojiNormalizer");
@@ -1040,6 +1041,21 @@ function findPreviousSecurityLog(securityLogs, currentLog) {
 }
 
 // Generate AI Insights (Quality Trend Analysis & Predictive Insights)
+// Info insight shown instead of a performance verdict when two runs are not comparable.
+function buildScopeChangedInsight(title, compat, againstLabel) {
+	const fmtSec = (ms) => `${(ms / 1000).toFixed(1)}s`;
+	const like = compat.likeForLike
+		? ` | Like-for-like on the ${compat.likeForLike.tests} shared test(s): ${fmtSec(compat.likeForLike.previousMs)} \u2192 ${fmtSec(compat.likeForLike.currentMs)} (${compat.likeForLike.changePct > 0 ? "+" : ""}${compat.likeForLike.changePct.toFixed(0)}%)`
+		: " | No shared tests, so no like-for-like comparison is possible";
+	return {
+		type: "info",
+		icon: "\u2139\uFE0F",
+		title,
+		message: `Execution scope changed vs ${againstLabel} (${escapeHtml(compat.reasons.join("; "))}) | Duration was not compared as a performance change${like}`,
+		category: "scope-change",
+	};
+}
+
 function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurrent = false, securityLogs = []) {
 	const insights = [];
 	const current = currentStats.summary;
@@ -1133,8 +1149,21 @@ function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurr
 			const avgDurationColor = avgDurationChange > 0 ? "🔴" : avgDurationChange < 0 ? "🟢" : "⚪";
 			const avgDurationText = avgDurationChange > 0 ? "increased" : avgDurationChange < 0 ? "decreased" : "unchanged";
 
-			compare = { fail: Number(failChange), duration: Number(durationChange), avg: Number(avgDurationChange) };
-			comparison = ` | 📅 vs <strong>Previous Run:</strong> ${failColor} Fails ${failIcon}${failChange > 0 ? "+" : ""}${failChange}% ${failText} | ${durationColor} Duration ${durationIcon}${durationChange > 0 ? "+" : ""}${durationChange}% ${durationText} | ${avgDurationColor} Avg ${avgDurationIcon}${avgDurationChange > 0 ? "+" : ""}${avgDurationChange}% ${avgDurationText}`;
+			// Execution Compatibility Check: durations of runs with a different scope are not comparable.
+			const scopeCompat = checkRunCompatibility(tests, historyForComparison[historyForComparison.length - 1]?.stats?.tests);
+			const scopeChanged = !scopeCompat.compatible;
+			compare = {
+				fail: Number(failChange),
+				duration: Number(durationChange),
+				avg: Number(avgDurationChange),
+				scopeChanged,
+				previousTests: scopeCompat.previousCount,
+				currentTests: scopeCompat.currentCount,
+			};
+			const durationComparison = scopeChanged
+				? `\u26AA Duration/Avg not compared (scope changed: ${scopeCompat.previousCount} \u2192 ${scopeCompat.currentCount} tests)`
+				: `${durationColor} Duration ${durationIcon}${durationChange > 0 ? "+" : ""}${durationChange}% ${durationText} | ${avgDurationColor} Avg ${avgDurationIcon}${avgDurationChange > 0 ? "+" : ""}${avgDurationChange}% ${avgDurationText}`;
+			comparison = ` | 📅 vs <strong>Previous Run:</strong> ${failColor} Fails ${failIcon}${failChange > 0 ? "+" : ""}${failChange}% ${failText} | ${durationComparison}`;
 		}
 	}
 
@@ -1458,7 +1487,13 @@ function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurr
 		const currentAvgDuration = current.tests > 0 ? current.duration / current.tests : 0;
 		const lastAvgDuration = lastRun.tests > 0 ? lastRun.duration / lastRun.tests : 0;
 
-		if (lastAvgDuration > 0) {
+		// Execution Compatibility Check: do not report a duration change between runs of different scope.
+		const previousRunTests = historyForComparison[historyForComparison.length - 1]?.stats?.tests;
+		const compat = checkRunCompatibility(tests, previousRunTests);
+
+		if (!compat.compatible) {
+			insights.push(buildScopeChangedInsight("Execution Time Comparison", compat, "previous run"));
+		} else if (lastAvgDuration > 0) {
 			const durationChange = ((currentAvgDuration - lastAvgDuration) / lastAvgDuration) * 100;
 			if (Math.abs(durationChange) > 15) {
 				insights.push({
@@ -1853,7 +1888,10 @@ function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurr
 
 		// Get average duration from 3 runs ago (baseline)
 		const baselineRun = history[Math.min(2, history.length - 1)];
-		if (baselineRun?.stats?.summary?.duration && baselineRun.stats.summary.tests > 0) {
+		const baselineCompat = checkRunCompatibility(tests, baselineRun?.stats?.tests);
+		if (!baselineCompat.compatible) {
+			insights.push(buildScopeChangedInsight("Performance Trend Not Compared", baselineCompat, "run 3 runs ago"));
+		} else if (baselineRun?.stats?.summary?.duration && baselineRun.stats.summary.tests > 0) {
 			const baselineAvgDuration = baselineRun.stats.summary.duration / baselineRun.stats.summary.tests;
 			const degradation = ((currentAvgDuration - baselineAvgDuration) / baselineAvgDuration) * 100;
 
