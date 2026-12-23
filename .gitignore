@@ -29,3 +29,14 @@ Thumbs.db
 # Generated files
 reports/traceWave-Reports/config-manager/index-generated.html
 
+
+# demo generation scratch
+site/demo/.work/
+
+# real-run scratch
+site/demo/real-run/node_modules/
+site/demo/real-run/test-results/
+site/demo/real-run/reports/
+site/demo/real-run/src/
+site/demo/real-run/report-config.json
+site/screens/

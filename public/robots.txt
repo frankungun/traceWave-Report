@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /demo/reports/
+
+Sitemap: https://tracewave-report.pages.dev/sitemap.xml

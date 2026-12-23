@@ -1,0 +1,10 @@
+{
+  "name": "tracewave-demo-real-run",
+  "private": true,
+  "description": "A small, real Playwright suite run against public demo sites to produce the traceWave 'Real Run' demo report. Not published.",
+  "scripts": { "test": "playwright test" },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "playwright-ctrf-json-reporter": "^0.0.27"
+  }
+}
