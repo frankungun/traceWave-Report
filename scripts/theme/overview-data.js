@@ -267,6 +267,15 @@ function buildOverviewUnsafe({ hasUI, hasAPI, uiHistoryPath, apiHistoryPath, his
 		series: [{ name: "API avg response time", color: "var(--c-pass)", values: apiAvg }],
 	});
 
+	// One button per scope: green when that scope is clean, red when it has failures; each opens its own failures.
+	const statusButton = (scope, bad, link, okLink) =>
+		`<button type="button" class="ov-status ${bad ? "review" : "ready"}" onclick="twGo('${bad ? link : okLink}')" title="${bad ? `Open the failed ${scope} tests` : `Open all ${scope} tests`}">${icon(bad ? "alert" : "check")}<span>${scope}: ${bad ? "Review Required" : "Ready for Release"}</span></button>`;
+	const statusButtons = [
+		statusButton("UI", failedUiCount > 0, "ui-failed", "ui-all"),
+		statusButton("API", failedApiCount > 0, apiFailedLink, "api-all"),
+		secFail > 0 ? statusButton("Security", true, "security", "security") : "",
+	].join("");
+
 	const html = `
 <div class="ov">
 	<div class="ov-grid-top">
@@ -274,13 +283,10 @@ function buildOverviewUnsafe({ hasUI, hasAPI, uiHistoryPath, apiHistoryPath, his
 			<h2>Release Readiness</h2>
 			<div class="ov-readiness-body">
 				<div class="ov-readiness-main">
-					${
-						needsReview
-							? `<button type="button" class="ov-status review" ${target ? `onclick="twGo('${target === "ui" ? "ui-failed" : target === "api" ? apiFailedLink : "security"}')"` : ""} title="${target ? "Open the failed tests" : ""}">${icon("alert")}<span>Review Required</span></button>
-					<p class="ov-sub">${reviewText}</p>`
-							: `<div class="ov-status ready">${icon("check")}<span>Ready for Release</span></div>
-					<p class="ov-sub">All executed tests passed.</p>`
-					}
+					<div class="ov-status-group">
+						${statusButtons}
+					</div>
+					<p class="ov-sub">${needsReview ? reviewText : "All executed tests passed."}</p>
 				</div>
 				<ul class="ov-checks">
 					${rows.map((r) => `<li ${r.link ? `class="ov-link" role="link" tabindex="0" onclick="twGo('${r.link}')" onkeydown="if(event.key==='Enter')twGo('${r.link}')"` : ""} title="${esc(r.link ? `${r.linkHint} - ${r.hint}` : r.hint)}"><span class="ov-check ${r.kind}">${icon(r.kind)}</span><span class="ov-check-label">${esc(r.label)}</span><span class="ov-check-value">${esc(r.value)}</span></li>`).join("")}
@@ -324,11 +330,14 @@ const overviewCss = `
 .ov-grid-charts{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px;}
 .ov-readiness-body{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:center;}
 .ov-readiness-main{border-right:1px solid var(--c-border);padding-right:16px;}
+.ov-status-group{display:flex;flex-wrap:wrap;gap:8px;}
 .ov-status{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600;padding:9px 16px;border-radius:6px;border:1px solid transparent;font-family:inherit;}
-button.ov-status.review{background:var(--c-warn) !important;color:#0d1117 !important;border:1px solid transparent !important;cursor:pointer;}
+button.ov-status.review{background:var(--c-fail,#f85149) !important;color:#0d1117 !important;border:1px solid transparent !important;cursor:pointer;}
 button.ov-status.review span{color:#0d1117 !important;}
 button.ov-status.review:hover{filter:brightness(1.1);}
 .ov-status.ready{background:transparent;color:var(--c-pass);border-color:var(--c-pass);}
+button.ov-status.ready{cursor:pointer;font-size:15px;}
+button.ov-status.ready:hover{filter:brightness(1.15);}
 .ov-ico{width:16px;height:16px;flex-shrink:0;}
 .ov-status .ov-ico{width:18px;height:18px;}
 .ov-sub{margin:8px 0 0;font-size:12px;color:var(--c-muted);line-height:1.4;}
@@ -769,7 +778,7 @@ function apiOverviewUnsafe({ stats, aiInsights, groupedFailedApis, formatDuratio
 	const readiness = `<section class="th-card ao-ready">
 <div class="ao-ready-main">
 	<h3>Release Readiness</h3>
-	<div${needsReview ? goAttr(failedTests.length ? "table" : "tab:failedApis", failedTests.length ? "Go to the failed test assertions" : "Open the failed API calls").replace('class="ao-link"', 'class="ov-statusline review ao-link"') : ' class="ov-statusline ready"'}>${insIcon(needsReview ? "alert" : "check", 20)}<span>${needsReview ? "Review Required" : "Ready for Release"}</span></div>
+	<div${needsReview ? goAttr(failedTests.length ? "table" : "tab:failedApis", failedTests.length ? "Go to the failed test assertions" : "Open the failed API calls").replace('class="ao-link"', 'class="ov-statusline review ao-link"') : ' class="ov-statusline ready"'}>${insIcon(needsReview ? "alert" : "check", 20)}<span>API: ${needsReview ? "Review Required" : "Ready for Release"}</span></div>
 	<p class="ao-text">${esc(reviewText)}</p>
 	<p class="ao-note">API calls captured during UI tests are not API test results.</p>
 </div>
