@@ -206,9 +206,14 @@ function buildOverviewUnsafe({ hasUI, hasAPI, uiHistoryPath, apiHistoryPath, his
 		link: "security",
 		linkHint: "Open the Security findings",
 		label: "Security",
-		value: secFail > 0 ? `${secFail} failed${secWarn ? `, ${secWarn} warn` : ""}` : secWarn > 0 ? `${secWarn} warning${secWarn > 1 ? "s" : ""}` : "100%",
-		kind: secFail > 0 ? "fail" : secWarn > 0 ? "warn" : "ok",
-		hint: inWindow.length ? `${inWindow.length} security checks recorded in this run` : "No security data in this run",
+		// Three different states: not evaluated (no data), findings detected, checks passed.
+		value: !inWindow.length ? "N/A" : secFail > 0 || secWarn > 0 ? "Review" : "100%",
+		kind: !inWindow.length ? "na" : secFail > 0 ? "fail" : secWarn > 0 ? "warn" : "ok",
+		hint: !inWindow.length
+			? "Security Not Evaluated - no security data in this run"
+			: secFail > 0 || secWarn > 0
+				? `Security Findings Detected - ${secFail} failed, ${secWarn} warning${secWarn === 1 ? "" : "s"} (review available evidence)`
+				: `Security Checks Passed - ${inWindow.length} checks executed successfully`,
 	});
 	rows.push({
 		link: totalRetries > 0 ? "flaky" : "ui-all",
@@ -271,14 +276,26 @@ function buildOverviewUnsafe({ hasUI, hasAPI, uiHistoryPath, apiHistoryPath, his
 		series: [{ name: "API avg response time", color: "var(--c-pass)", values: apiAvg }],
 	});
 
-	// One button per scope: green when that scope is clean, red when it has failures; each opens its own failures.
-	const statusButton = (scope, bad, link, okLink) =>
-		`<button type="button" class="ov-status ${bad ? "review" : "ready"}" onclick="twGo('${bad ? link : okLink}')" title="${bad ? `Open the failed ${scope} tests` : `Open all ${scope} tests`}">${icon(bad ? "alert" : "check")}<span>${scope}: ${bad ? "Review Required" : "Ready for Release"}</span></button>`;
+	// One button per scope: red when it has failures, green when tests ran and passed, and a neutral
+	// "Not Evaluated" when nothing ran for that scope (no data must never read as "Ready for Release").
+	const apiEvaluated = (apiStats ? apiStats.executed > 0 : false) || apiOnlyLogs.length > 0;
+	const uiEvaluated = uiStats.executed > 0;
+	const statusButton = (scope, state, link, okLink) => {
+		if (state === "na") {
+			return `<span class="ov-status na" title="No ${scope} tests were executed in this run">${icon("alert")}<span>${scope}: Not Evaluated</span></span>`;
+		}
+		const bad = state === "review";
+		return `<button type="button" class="ov-status ${bad ? "review" : "ready"}" onclick="twGo('${bad ? link : okLink}')" title="${bad ? `Open the failed ${scope} tests` : `Open all ${scope} tests`}">${icon(bad ? "alert" : "check")}<span>${scope}: ${bad ? "Review Required" : "Ready for Release"}</span></button>`;
+	};
 	const statusButtons = [
-		statusButton("UI", failedUiCount > 0, "ui-failed", "ui-all"),
-		statusButton("API", failedApiCount > 0, apiFailedLink, "api-all"),
-		secFail > 0 ? statusButton("Security", true, "security", "security") : "",
+		statusButton("UI", failedUiCount > 0 ? "review" : uiEvaluated ? "ready" : "na", "ui-failed", "ui-all"),
+		statusButton("API", failedApiCount > 0 ? "review" : apiEvaluated ? "ready" : "na", apiFailedLink, "api-all"),
+		secFail > 0 ? statusButton("Security", "review", "security", "security") : "",
 	].join("");
+	const notEvaluated = [!uiEvaluated ? "UI" : "", !apiEvaluated ? "API" : ""].filter(Boolean);
+	const passedText = notEvaluated.length === 2
+		? "No UI or API tests were executed in this run."
+		: `All executed tests passed.${notEvaluated.length ? ` ${notEvaluated[0]} tests were not evaluated.` : ""}`;
 
 	const html = `
 <div class="ov">
@@ -290,7 +307,7 @@ function buildOverviewUnsafe({ hasUI, hasAPI, uiHistoryPath, apiHistoryPath, his
 					<div class="ov-status-group">
 						${statusButtons}
 					</div>
-					<p class="ov-sub">${needsReview ? reviewText : "All executed tests passed."}</p>
+					<p class="ov-sub">${needsReview ? reviewText : passedText}</p>
 				</div>
 				<ul class="ov-checks">
 					${rows.map((r) => `<li ${r.link ? `class="ov-link" role="link" tabindex="0" onclick="twGo('${r.link}')" onkeydown="if(event.key==='Enter')twGo('${r.link}')"` : ""} title="${esc(r.link ? `${r.linkHint} - ${r.hint}` : r.hint)}"><span class="ov-check ${r.kind}">${icon(r.kind)}</span><span class="ov-check-label">${esc(r.label)}</span><span class="ov-check-value">${esc(r.value)}</span></li>`).join("")}
@@ -340,6 +357,7 @@ button.ov-status.review{background:var(--c-fail,#f85149) !important;color:#0d111
 button.ov-status.review span{color:#0d1117 !important;}
 button.ov-status.review:hover{filter:brightness(1.1);}
 .ov-status.ready{background:transparent;color:var(--c-pass);border-color:var(--c-pass);}
+.ov-status.na{background:transparent;color:var(--c-skip,#6b7280);border-color:var(--c-skip,#6b7280);cursor:default;}
 button.ov-status.ready{cursor:pointer;font-size:15px;}
 button.ov-status.ready:hover{filter:brightness(1.15);}
 .ov-ico{width:16px;height:16px;flex-shrink:0;}
