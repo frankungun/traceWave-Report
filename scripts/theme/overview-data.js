@@ -760,7 +760,8 @@ const insightsPanel = safely(insightsPanelUnsafe, () => "", "Insights panel");
 // ---------- API report Overview (cockpit style) ----------
 function apiOverviewUnsafe({ stats, aiInsights, groupedFailedApis, formatDuration }) {
 	const fmt = typeof formatDuration === "function" ? formatDuration : (ms) => `${Math.round(ms)}ms`;
-	const failedTests = Array.isArray(stats?.failedTests) ? stats.failedTests : [];
+	// Failed test assertions = Playwright's final verdict; HTTP-level errors are counted separately.
+	const failedTests = Array.isArray(stats?.failedAssertions) ? stats.failedAssertions : Array.isArray(stats?.failedTests) ? stats.failedTests : [];
 	const totalApis = stats?.totalApis || 0;
 	const httpRate = totalApis > 0 ? (stats.totalSuccessful / totalApis) * 100 : null;
 	const needsReview = failedTests.length > 0 || (stats?.totalFailed || 0) > 0;
@@ -783,7 +784,7 @@ function apiOverviewUnsafe({ stats, aiInsights, groupedFailedApis, formatDuratio
 	<p class="ao-note">API calls captured during UI tests are not API test results.</p>
 </div>
 <ul class="ao-rows">
-	${rowHtml("Test Assertions", failedTests.length ? `${failedTests.length} failed` : "All passed", failedTests.length ? "fail" : "pass", failedTests.length ? "alert" : "check", failedTests.length ? "table" : "tab:allTests", failedTests.length ? "Go to the failed test assertions" : "Open all API tests")}
+	${rowHtml("Failed Test Assertions", failedTests.length ? `${failedTests.length} failed` : "All passed", failedTests.length ? "fail" : "pass", failedTests.length ? "alert" : "check", failedTests.length ? "table" : "tab:allTests", failedTests.length ? "Go to the failed test assertions" : "Open all API tests")}
 	${rowHtml("HTTP Calls", httpRate === null ? "n/a" : `${httpRate.toFixed(httpRate === 100 ? 0 : 1)}% success`, (stats?.totalFailed || 0) > 0 ? "fail" : "pass", "check", (stats?.totalFailed || 0) > 0 ? "tab:failedApis" : "tab:allTests", (stats?.totalFailed || 0) > 0 ? "Open the failed API calls" : "Open all API tests")}
 	${rowHtml("Slow APIs", `${slow} detected`, slow > 0 ? "warn" : "pass", "timer", slow > 0 ? "tab:slowApis" : "tab:performance", slow > 0 ? "Open the slow APIs" : "Open the performance tab")}
 </ul>
@@ -794,7 +795,7 @@ function apiOverviewUnsafe({ stats, aiInsights, groupedFailedApis, formatDuratio
 	const unique = Array.isArray(groupedFailedApis) ? groupedFailedApis.length : 0;
 	const kpis = `<div class="kp-grid kp-four">
 ${card("clipboard", "", stats?.totalTests ?? 0, "Tests Executed")}
-${card("alert", failedTests.length ? "fail" : "pass", failedTests.length, "Failed Tests")}
+${card("alert", failedTests.length ? "fail" : "pass", failedTests.length, "Failed Test Assertions", `Playwright verdict, of ${(stats?.totalTests ?? 0).toLocaleString("en-US")} tests with captured HTTP calls`)}
 ${card("info", "", totalApis.toLocaleString("en-US"), "API Calls")}
 ${card("check", failedCalls ? "fail" : "pass", httpRate === null ? "n/a" : `${httpRate.toFixed(httpRate === 100 ? 0 : 1)}%`, "HTTP Success", `${(stats?.totalSuccessful || 0).toLocaleString("en-US")} / ${totalApis.toLocaleString("en-US")}`)}
 </div>
@@ -815,7 +816,7 @@ ${unique > 0 ? card("alert", "fail", unique, "Unique Failed Endpoints") : ""}
 <div class="th-body">
 	<div class="th-status"><div class="th-state ${tone}">${insIcon(tone === "pass" ? "check" : "alert", 20)}<span>${label}</span></div><div class="th-text">${esc(summaryText)}</div></div>
 	<div class="th-metrics">
-		<div class="th-metric"><div class="th-label">HTTP Failures</div><div><span class="th-big ${failedCalls ? "fail" : "pass"}">${failedCalls}</span></div><div class="th-sub">this run</div></div>
+		<div class="th-metric"><div class="th-label">Failed HTTP Requests</div><div><span class="th-big ${failedCalls ? "fail" : "pass"}">${failedCalls}</span></div><div class="th-sub">${typeof stats?.expectedErrorResponses === "number" ? `${stats.expectedErrorResponses.toLocaleString("en-US")} expected (passing tests), ${(stats.unexpectedHttpErrors || 0).toLocaleString("en-US")} unexpected` : "this run"} \u00b7 ${(stats?.testsWithHttpErrors || 0).toLocaleString("en-US")} tests with HTTP errors${stats?.failedAttempts ? ` \u00b7 ${stats.failedAttempts} failed attempts (passed on retry)` : ""}</div></div>
 		<div class="th-metric"><div class="th-label">Request Volume</div><div><span class="th-big">${totalApis.toLocaleString("en-US")}</span></div><div class="th-sub">API calls</div></div>
 		<div class="th-metric"><div class="th-label">Avg. Response</div><div><span class="th-big">${esc(fmt(stats?.avgDuration || 0))}</span></div><div class="th-sub">this run</div></div>
 	</div>

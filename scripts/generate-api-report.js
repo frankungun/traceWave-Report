@@ -510,8 +510,20 @@ function calculateStats(logs) {
 		avgDuration: 0,
 		maxDuration: 0,
 		slowApis: 0,
+		// Tests with any failed HTTP call or a failing verdict (kept for existing insights and history).
 		failedTests: [],
+		// Playwright final verdict failed (failed/timedOut/interrupted); logs without a verdict fall back to HTTP failures.
+		failedAssertions: [],
+		testsWithHttpErrors: 0,
+		failedHttpRequests: 0,
+		// Failed requests inside tests that passed (e.g. an asserted 409/401 in a negative test).
+		expectedErrorResponses: 0,
+		unexpectedHttpErrors: 0,
+		// Failing-verdict logs whose test also passed in another log (failed first attempt, passed on retry).
+		failedAttempts: 0,
 	};
+
+	const passedTestNames = new Set(logs.filter((l) => l.testStatus === "passed").map((l) => l.testName));
 
 	let totalDurationMs = 0;
 
@@ -531,6 +543,25 @@ function calculateStats(logs) {
 		const slowCount = log.successfulApis.filter((api) => api.duration > 120000).length;
 		stats.slowApis += slowCount;
 
+		// Failure classification: verdict (assertions) vs HTTP-level errors
+		const failedHttp = (log.failedApis || []).length;
+		const verdictFailed = log.testStatus ? FAILED_TEST_STATUSES.has(log.testStatus) : failedHttp > 0;
+		stats.failedHttpRequests += failedHttp;
+		if (failedHttp > 0) stats.testsWithHttpErrors += 1;
+		if (log.testStatus && !verdictFailed) stats.expectedErrorResponses += failedHttp;
+		// A failed first attempt of a test that passed on retry is a failed attempt, not a failed assertion.
+		const passedOnRetry = verdictFailed && Boolean(log.testStatus) && passedTestNames.has(log.testName);
+		if (passedOnRetry) stats.failedAttempts += 1;
+		if (verdictFailed && !passedOnRetry) {
+			stats.failedAssertions.push({
+				testName: log.testName,
+				failedCount: failedHttp,
+				failedApis: log.failedApis || [],
+				testStatus: log.testStatus,
+				testError: log.testError,
+			});
+		}
+
 		// Track failed tests
 		if (isFailedLog(log)) {
 			stats.failedTests.push({
@@ -543,6 +574,7 @@ function calculateStats(logs) {
 		}
 	});
 
+	stats.unexpectedHttpErrors = stats.failedHttpRequests - stats.expectedErrorResponses;
 	stats.avgDuration = stats.totalApis > 0 ? Math.round(totalDurationMs / stats.totalApis) : 0;
 
 	return stats;
