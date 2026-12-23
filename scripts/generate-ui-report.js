@@ -11,6 +11,7 @@ const { testDetailCss } = require("./theme/emoji-icons");
 const { faviconLink } = require("./theme/branding");
 const { emojiIconScript } = require("./theme/emoji-icons");
 const path = require("path");
+const { getChartJsScriptTag } = require("./utils/chartjs-inline");
 const { execFileSync } = require("child_process");
 const { generateAdvancedAIInsights } = require("./advanced-ai-insights");
 const { loadConfig } = require("./reportConfig");
@@ -4757,8 +4758,8 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
         </div>
     </div>
     
-    <!-- Chart.js CDN -->
-    ${enableCharts ? `<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>` : ""}
+    <!-- Chart.js (inlined, works offline) -->
+    ${enableCharts ? getChartJsScriptTag() : ""}
     
     <script>
         function toggleSidebar() {

@@ -10,6 +10,7 @@ const fs = require("fs");
 const { faviconLink } = require("./theme/branding");
 const { emojiIconScript } = require("./theme/emoji-icons");
 const path = require("path");
+const { getChartJsScriptTag } = require("./utils/chartjs-inline");
 const { loadConfig } = require("./reportConfig");
 const { insightsPanel, insightsCss, apiOverview, apiOverviewCss, kpiCss, healthCss, apiTrendsPanel, apiHistoryPanel, sectionHead, trendCss, apiTestsTable, apiTestsCss } = require("./theme/overview-data");
 const { processHtmlForReport } = require("./utils/emojiNormalizer");
@@ -1990,8 +1991,8 @@ ${insightsCss}${kpiCss}${healthCss}${apiOverviewCss}${trendCss}${apiTestsCss}
         </div>
     </div>
     
-    <!-- Chart.js CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <!-- Chart.js (inlined, works offline) -->
+    ${getChartJsScriptTag()}
     
     <script>
         function toggleSidebar() {
