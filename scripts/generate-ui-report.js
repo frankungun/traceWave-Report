@@ -1633,10 +1633,10 @@ function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurr
 					const icon = spike.severity === "critical" ? "🔴" : "🟡";
 					return `<div style="margin: 6px 0; padding: 8px; background: rgba(255,255,255,0.05); border-radius: 4px;">
 						<div style="display: flex; align-items: center; justify-content: space-between;">
-							<span style="font-weight: 700;">${icon} ${spike.tag}</span>
+							<span style="font-weight: 700;">${icon} ${escapeHtml(spike.tag)}</span>
 							<span style="color: ${spike.severity === "critical" ? "#fca5a5" : "#fde047"}; font-weight: 600;">+${spike.increase}%</span>
 						</div>
-						<div style="font-size: 12px; opacity: 0.9; margin-top: 4px;">${spike.message}</div>
+						<div style="font-size: 12px; opacity: 0.9; margin-top: 4px;">${escapeHtml(spike.message)}</div>
 					</div>`;
 				})
 				.join("");
@@ -3035,7 +3035,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
 															stats.total > 0 ? ((stats.passed / stats.total) * 100).toFixed(1) : 0;
 														return `
                             <div class="module-card">
-                                <h3>${module}</h3>
+                                <h3>${escapeHtml(module)}</h3>
                                 <div class="progress-bar" style="margin: 10px 0;">
                                     <div class="progress-fill" style="width: ${modulePassRate}%; background: ${getPassRateGradient(modulePassRate)};"></div>
                                 </div>
@@ -3120,12 +3120,12 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
 										const suiteTests = suiteData.tests;
 
 										return `
-                <details data-suite-name="${suiteName}" style="margin-bottom: 10px; background: white; border-radius: 6px; border: 1px solid #e5e7eb; overflow: hidden;">
+                <details data-suite-name="${escapeHtml(suiteName)}" style="margin-bottom: 10px; background: white; border-radius: 6px; border: 1px solid #e5e7eb; overflow: hidden;">
                     <summary style="padding: 10px 15px; cursor: pointer; list-style: none; background: #fafafa; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; gap: 12px; user-select: none;">
                         <span style="color: ${primaryColor}; font-size: 14px;">▶</span>
                         <div style="flex: 1;">
                             <div style="font-weight: 600; font-size: 13px; color: #374151; margin-bottom: 2px;">
-                                📋 ${suiteName}
+                                📋 ${escapeHtml(suiteName)}
                             </div>
                             <div style="font-size: 10px; color: #6b7280;">
                                 ${suiteData.module} • ${suiteData.total} test${suiteData.total > 1 ? "s" : ""} • ${formatDuration(suiteData.duration)}
@@ -3324,15 +3324,15 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
 																		const testIgnoredApis = testApiLog?.ignoredApis || [];
 
 																		return `
-                            <tr class="test-row-expandable" onclick="window.toggleTestSteps(this, ${globalTestIndex})" data-search-text="${searchText}" data-status-type="${statusType}" style="font-size: 11px;">
+                            <tr class="test-row-expandable" onclick="window.toggleTestSteps(this, ${globalTestIndex})" data-search-text="${escapeHtml(searchText)}" data-status-type="${statusType}" style="font-size: 11px;">
                                 <td style="font-weight: 500; padding: 8px 12px; font-size: 11px; line-height: 1.3;">
-                                    <div style="margin-bottom: 2px;">${test.name}</div>
+                                    <div style="margin-bottom: 2px;">${escapeHtml(test.name)}</div>
                                     ${tags.map((tag) => `<span class="tag-badge" style="font-size: 9px; padding: 2px 6px;">${tag}</span>`).join("")}
                                     ${filePath ? `<div style="color: #9ca3af; font-size: 9px; margin-top: 3px; font-family: monospace;">@${filePath} (${lineNumbers})</div>` : ""}
                                 </td>
                                 <td style="padding: 8px 12px;"><span class="status-badge badge ${statusClass}" style="font-size: 9px; padding: 3px 8px;" data-status-type="${statusType}">${statusDisplay}</span></td>
                                 <td style="padding: 8px 12px; font-size: 11px;">${formatDuration(test.duration || 0)}</td>
-                                <td style="padding: 8px 12px; font-size: 10px;">${browser}</td>
+                                <td style="padding: 8px 12px; font-size: 10px;">${escapeHtml(browser)}</td>
                                 <td style="padding: 8px 12px; font-size: 10px;">
 															${hasSteps ? `<span class="expand-icon" style="font-size: 10px;">▶</span> <span style="font-size: 10px;">Steps (${testPlaywrightActions.length + testApplicationLogs.length})</span>` : "—"}
                                 </td>
@@ -3762,21 +3762,21 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
                                                         <div style="padding: 8px 10px; margin-bottom: 6px; background: ${isFailed ? "#fee2e2" : "white"}; border-left: 3px solid ${isFailed ? "#dc2626" : "#10b981"}; border-radius: 4px; font-size: 10px;">
                                                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
                                                                 <div style="flex: 1; min-width: 0;">
-                                                                    <span style="font-weight: 600; color: ${isFailed ? "#991b1b" : "#065f46"};">${api.method || "GET"}</span>
-                                                                    <span style="color: #6b7280; font-family: monospace; font-size: 9px; margin-left: 6px;">/${endpoint}</span>
+                                                                    <span style="font-weight: 600; color: ${isFailed ? "#991b1b" : "#065f46"};">${escapeHtml(api.method || "GET")}</span>
+                                                                    <span style="color: #6b7280; font-family: monospace; font-size: 9px; margin-left: 6px;">/${escapeHtml(endpoint)}</span>
                                                                 </div>
                                                                 <div style="display: flex; gap: 6px; align-items: center;">
                                                                     ${timeStr ? `<span style="color: #9ca3af; font-size: 8px; font-family: monospace;">🕐 ${timeStr}</span>` : ""}
                                                                     <span style="padding: 2px 6px; background: ${isFailed ? "#fecaca" : "#d1fae5"}; color: ${isFailed ? "#991b1b" : "#065f46"}; border-radius: 3px; font-weight: 600; font-size: 9px;">
-                                                                        ${api.status || "ERR"}
+                                                                        ${escapeHtml(api.status || "ERR")}
                                                                     </span>
                                                                     <span style="color: ${api.duration > 2000 ? "#dc2626" : "#6b7280"}; font-weight: ${api.duration > 2000 ? "600" : "400"}; font-size: 9px;">
                                                                         ${formatDuration(api.duration || 0)}
                                                                     </span>
                                                                 </div>
                                                             </div>
-                                                            <div style="font-size: 9px; color: #9ca3af; font-family: monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${url}">
-                                                                ${url}
+                                                            <div style="font-size: 9px; color: #9ca3af; font-family: monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(url)}">
+                                                                ${escapeHtml(url)}
                                                             </div>
                                                         </div>
                                                     `;
@@ -3820,21 +3820,21 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
                                                         <div style="padding: 8px 10px; margin-bottom: 6px; background: #fee2e2; border-left: 3px solid #dc2626; border-radius: 4px; font-size: 10px;">
                                                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
                                                                 <div style="flex: 1; min-width: 0;">
-                                                                    <span style="font-weight: 600; color: #991b1b;">${api.method || "GET"}</span>
-                                                                    <span style="color: #6b7280; font-family: monospace; font-size: 9px; margin-left: 6px;">/${endpoint}</span>
+                                                                    <span style="font-weight: 600; color: #991b1b;">${escapeHtml(api.method || "GET")}</span>
+                                                                    <span style="color: #6b7280; font-family: monospace; font-size: 9px; margin-left: 6px;">/${escapeHtml(endpoint)}</span>
                                                                 </div>
                                                                 <div style="display: flex; gap: 6px; align-items: center;">
                                                                     ${timeStr ? `<span style="color: #9ca3af; font-size: 8px; font-family: monospace;">🕐 ${timeStr}</span>` : ""}
                                                                     <span style="padding: 2px 6px; background: #fecaca; color: #991b1b; border-radius: 3px; font-weight: 600; font-size: 9px;">
-                                                                        ${api.status || "ERR"}
+                                                                        ${escapeHtml(api.status || "ERR")}
                                                                     </span>
                                                                     <span style="color: #dc2626; font-weight: 600; font-size: 9px;">
                                                                         ${formatDuration(api.duration || 0)}
                                                                     </span>
                                                                 </div>
                                                             </div>
-                                                            <div style="font-size: 9px; color: #9ca3af; font-family: monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${url}">
-                                                                ${url}
+                                                            <div style="font-size: 9px; color: #9ca3af; font-family: monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(url)}">
+                                                                ${escapeHtml(url)}
                                                             </div>
                                                         </div>
                                                     `;
@@ -4009,8 +4009,8 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
 																return `
                             <tr class="test-row" data-status-type="${statusType}">
                                 <td><span class="badge ${statusClass}">${statusDisplay}</span></td>
-                                <td style="font-weight: 500;">${test.name}</td>
-                                <td>${module}</td>
+                                <td style="font-weight: 500;">${escapeHtml(test.name)}</td>
+                                <td>${escapeHtml(module)}</td>
                                 <td>${formatDuration(test.duration)}</td>
                                 <td style="text-align: center;">${test.retries || 0}</td>
                             </tr>
@@ -4190,16 +4190,16 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
 										);
 
 										return `
-                <details data-search-text="${searchText}" style="background: white; border: 1px solid #fecaca; border-radius: 8px; margin-bottom: 12px; overflow: hidden;">
+                <details data-search-text="${escapeHtml(searchText)}" style="background: white; border: 1px solid #fecaca; border-radius: 8px; margin-bottom: 12px; overflow: hidden;">
                     <summary style="cursor: pointer; padding: 12px 15px; background: #fef2f2; user-select: none; list-style: none; transition: background 0.2s;" onmouseover="this.style.background='#fee2e2'" onmouseout="this.style.background='#fef2f2'">
                         <div style="display: flex; align-items: center; gap: 8px;">
                             <span style="font-size: 14px;">▶</span>
                             <div style="flex: 1; min-width: 0;">
-                                <div style="font-weight: 600; color: #dc2626; font-size: 13px; margin-bottom: 4px; word-break: break-word;">${test.name}</div>
+                                <div style="font-weight: 600; color: #dc2626; font-size: 13px; margin-bottom: 4px; word-break: break-word;">${escapeHtml(test.name)}</div>
                                 <div style="font-size: 10px; color: #9ca3af;">
-                                    <span>📁 ${module}</span> • 
+                                    <span>📁 ${escapeHtml(module)}</span> • 
                                     <span>⏱️ ${formatDuration(test.duration || 0)}</span> • 
-                                    <span>🌐 ${browser}</span>
+                                    <span>🌐 ${escapeHtml(browser)}</span>
                                 </div>
                             </div>
                         </div>
@@ -4425,16 +4425,16 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
 										);
 
 										return `
-                <details data-search-text="${searchText}" style="background: white; border: 1px solid #93c5fd; border-radius: 8px; margin-bottom: 12px; overflow: hidden;">
+                <details data-search-text="${escapeHtml(searchText)}" style="background: white; border: 1px solid #93c5fd; border-radius: 8px; margin-bottom: 12px; overflow: hidden;">
                     <summary style="cursor: pointer; padding: 12px 15px; background: #dbeafe; user-select: none; list-style: none; transition: background 0.2s;" onmouseover="this.style.background='#bfdbfe'" onmouseout="this.style.background='#dbeafe'">
                         <div style="display: flex; align-items: center; gap: 8px;">
                             <span style="font-size: 14px;">▶</span>
                             <div style="flex: 1; min-width: 0;">
-                                <div style="font-weight: 600; color: #1d4ed8; font-size: 13px; margin-bottom: 4px; word-break: break-word;">${test.name}</div>
+                                <div style="font-weight: 600; color: #1d4ed8; font-size: 13px; margin-bottom: 4px; word-break: break-word;">${escapeHtml(test.name)}</div>
                                 <div style="font-size: 10px; color: #9ca3af;">
-                                    <span>📁 ${module}</span> • 
+                                    <span>📁 ${escapeHtml(module)}</span> • 
                                     <span>⏱️ ${formatDuration(test.duration || 0)}</span> • 
-                                    <span>🌐 ${browser}</span>
+                                    <span>🌐 ${escapeHtml(browser)}</span>
                                 </div>
                             </div>
                         </div>
@@ -4680,8 +4680,8 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
 														return `
                         <tr data-stability="${test.stability}" data-tw-goto="${escapeHtml(test.name)}" style="cursor: pointer;" title="Click to view test details">
                             <td style="font-size: 11px;">
-                                <div style="font-weight: 500; margin-bottom: 2px;">${test.name}</div>
-                                <div style="color: #9ca3af; font-size: 10px;">${module}</div>
+                                <div style="font-weight: 500; margin-bottom: 2px;">${escapeHtml(test.name)}</div>
+                                <div style="color: #9ca3af; font-size: 10px;">${escapeHtml(module)}</div>
                             </td>
                             <td><span class="badge ${statusClass}" style="font-size: 10px;">${statusDisplay}</span></td>
                             <td>

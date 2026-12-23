@@ -257,7 +257,7 @@ function analyzeRecoveryTime(tests, history) {
 			title: "Test Recovery",
 			message: `${recoveredTests.length} test(s) recovered from failures | ${recoveredTests
 				.slice(0, 3)
-				.map((t) => t.name)
+				.map((t) => escapeHtml(t.name))
 				.join(", ")}${recoveredTests.length > 3 ? "..." : ""}`,
 			category: "recovery",
 		});
@@ -332,7 +332,7 @@ function calculateInstabilityScore(tests, history) {
 			type: "critical",
 			icon: "⚡",
 			title: "High Test Instability Detected",
-			message: `${instabilityScores.length} test(s) showing erratic behavior | Top unstable: ${topUnstable.map((t) => `${t.name} (${t.score}% volatility)`).join(", ")} | Non-deterministic failures`,
+			message: `${instabilityScores.length} test(s) showing erratic behavior | Top unstable: ${topUnstable.map((t) => `${escapeHtml(t.name)} (${t.score}% volatility)`).join(", ")} | Non-deterministic failures`,
 			category: "instability",
 			details: instabilityScores,
 		});
@@ -396,7 +396,7 @@ function detectDurationAnomalies(tests, history) {
 			title: "Duration Anomalies - Slower Tests",
 			message: `${slowerTests.length} test(s) running significantly slower than usual | ${slowerTests
 				.slice(0, 2)
-				.map((t) => `${t.name}: ${t.current} (avg: ${t.avg}, ${t.change}%)`)
+				.map((t) => `${escapeHtml(t.name)}: ${t.current} (avg: ${t.avg}, ${t.change}%)`)
 				.join(", ")} | Performance issue or data problem?`,
 			category: "duration-anomaly",
 		});
@@ -409,7 +409,7 @@ function detectDurationAnomalies(tests, history) {
 			title: "Duration Anomalies - Faster Tests",
 			message: `${fasterTests.length} test(s) completing much faster | ${fasterTests
 				.slice(0, 2)
-				.map((t) => `${t.name}: ${t.current} (was: ${t.avg})`)
+				.map((t) => `${escapeHtml(t.name)}: ${t.current} (was: ${t.avg})`)
 				.join(", ")} | Performance optimization or skipped steps?`,
 			category: "duration-anomaly",
 		});

@@ -11,6 +11,19 @@ const { faviconLink } = require("./theme/branding");
 const { emojiIconScript } = require("./theme/emoji-icons");
 const path = require("path");
 const { getChartJsScriptTag } = require("./utils/chartjs-inline");
+
+/**
+ * Escapes text for safe use in HTML text and double-quoted attribute values.
+ * Test names, URLs and error text come from logs and are data, never markup.
+ */
+function escapeHtml(value) {
+	return String(value ?? "")
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+		.replace(/'/g, "&#39;");
+}
 const { loadConfig } = require("./reportConfig");
 const { insightsPanel, insightsCss, apiOverview, apiOverviewCss, kpiCss, healthCss, apiTrendsPanel, apiHistoryPanel, sectionHead, trendCss, apiTestsTable, apiTestsCss } = require("./theme/overview-data");
 const { processHtmlForReport } = require("./utils/emojiNormalizer");
@@ -372,7 +385,7 @@ function generateAPIInsights(currentStats, history, logs) {
 		if (unstableEndpoints.length > 0) {
 			const topUnstable = unstableEndpoints.slice(0, 2);
 			const endpointList = topUnstable
-				.map((e) => `${e.method} ${e.url} (${e.failures}/${e.runs} runs) - Status: ${e.statusCodes}`)
+				.map((e) => `${escapeHtml(e.method)} ${escapeHtml(e.url)} (${e.failures}/${e.runs} runs) - Status: ${escapeHtml(e.statusCodes)}`)
 				.join(" | ");
 
 			insights.push({
@@ -1593,9 +1606,9 @@ ${insightsCss}${kpiCss}${healthCss}${apiOverviewCss}${trendCss}${apiTestsCss}
 														).toLowerCase();
 
 														return `
-                            <tr class="test-row-expandable" onclick="toggleApiDetails(this, ${apiIndex})" data-search-text="${searchText}">
-                                <td><span class="api-method ${api.method.toLowerCase()}">${api.method}</span></td>
-                                <td style="font-family: monospace; font-size: 12px; max-width: 500px; word-break: break-all;">${api.url}</td>
+                            <tr class="test-row-expandable" onclick="toggleApiDetails(this, ${apiIndex})" data-search-text="${escapeHtml(searchText)}">
+                                <td><span class="api-method ${escapeHtml(api.method.toLowerCase())}">${escapeHtml(api.method)}</span></td>
+                                <td style="font-family: monospace; font-size: 12px; max-width: 500px; word-break: break-all;">${escapeHtml(api.url)}</td>
                                 <td><span style="color: #dc2626; font-weight: 600;">${api.totalFailures}×</span></td>
                                 <td>${uniqueTests} test${uniqueTests > 1 ? "s" : ""}</td>
                                 <td><span class="expand-icon">▶</span> Expand</td>
@@ -1609,11 +1622,11 @@ ${insightsCss}${kpiCss}${healthCss}${apiOverviewCss}${trendCss}${apiTestsCss}
 																						(failure) => `
                                             <div class="api-detail-item">
                                                 <div class="api-detail-header">
-                                                    <span style="font-weight: 600; color: #374151;">🧪 ${failure.testName}</span>
+                                                    <span style="font-weight: 600; color: #374151;">🧪 ${escapeHtml(failure.testName)}</span>
                                                     <span style="font-size: 11px; color: #9ca3af;">${new Date(failure.timestamp).toLocaleString()}</span>
                                                 </div>
                                                 <div style="color: #dc2626; margin-top: 5px; font-weight: 500;">
-                                                    Error: ${failure.errorText}
+                                                    Error: ${escapeHtml(failure.errorText)}
                                                 </div>
                                                 <div style="color: #9ca3af; font-size: 11px; margin-top: 3px;">
                                                     Timestamp: ${failure.timestamp}
@@ -1690,9 +1703,9 @@ ${insightsCss}${kpiCss}${healthCss}${apiOverviewCss}${trendCss}${apiTestsCss}
 																).toLowerCase();
 
 																return `
-                                <tr class="test-row-expandable" onclick="toggleSlowApiDetails(this, ${apiIndex})" data-search-text="${searchText}">
-                                    <td><span class="api-method ${api.method.toLowerCase()}">${api.method}</span></td>
-                                    <td style="font-family: monospace; font-size: 12px; max-width: 500px; word-break: break-all;">${api.url}</td>
+                                <tr class="test-row-expandable" onclick="toggleSlowApiDetails(this, ${apiIndex})" data-search-text="${escapeHtml(searchText)}">
+                                    <td><span class="api-method ${escapeHtml(api.method.toLowerCase())}">${escapeHtml(api.method)}</span></td>
+                                    <td style="font-family: monospace; font-size: 12px; max-width: 500px; word-break: break-all;">${escapeHtml(api.url)}</td>
                                     <td><span style="color: ${secondaryColor}; font-weight: 600;">${formatDuration(parseFloat(api.avgDuration))}</span></td>
                                     <td><span style="color: #dc2626; font-weight: 600;">${formatDuration(parseFloat(api.maxDuration))}</span></td>
                                     <td>${api.totalCalls}× in ${uniqueTests} test${uniqueTests > 1 ? "s" : ""}</td>
@@ -1707,7 +1720,7 @@ ${insightsCss}${kpiCss}${healthCss}${apiOverviewCss}${trendCss}${apiTestsCss}
 																								(occurrence) => `
                                                 <div class="api-detail-item" style="border-left-color: ${secondaryColor};">
                                                     <div class="api-detail-header">
-                                                        <span style="font-weight: 600; color: #374151;">🧪 ${occurrence.testName}</span>
+                                                        <span style="font-weight: 600; color: #374151;">🧪 ${escapeHtml(occurrence.testName)}</span>
                                                         <span style="font-size: 11px; color: #9ca3af;">${new Date(occurrence.timestamp).toLocaleString()}</span>
                                                     </div>
                                                     <div style="color: ${secondaryColor}; margin-top: 5px; font-weight: 500;">
@@ -1774,9 +1787,9 @@ ${insightsCss}${kpiCss}${healthCss}${apiOverviewCss}${trendCss}${apiTestsCss}
 																	.map((api) => {
 																		const searchText = (api.method + " " + api.url).toLowerCase();
 																		return `
-                                <tr data-search-text="${searchText}">
-                                    <td><span class="api-method ${api.method.toLowerCase()}">${api.method}</span></td>
-                                    <td style="font-size: 12px; font-family: monospace; max-width: 500px; word-break: break-all;">${api.url}</td>
+                                <tr data-search-text="${escapeHtml(searchText)}">
+                                    <td><span class="api-method ${escapeHtml(api.method.toLowerCase())}">${escapeHtml(api.method)}</span></td>
+                                    <td style="font-size: 12px; font-family: monospace; max-width: 500px; word-break: break-all;">${escapeHtml(api.url)}</td>
                                     <td style="color: #16a34a; font-weight: 600;">${formatDuration(parseFloat(api.previousAvg))}</td>
                                     <td style="color: #dc2626; font-weight: 600;">${formatDuration(parseFloat(api.currentAvg))}</td>
                                     <td style="color: #dc2626; font-weight: 700; font-size: 14px;">
@@ -1808,7 +1821,7 @@ ${insightsCss}${kpiCss}${healthCss}${apiOverviewCss}${trendCss}${apiTestsCss}
 														(comp) => `
                         <div class="comparison-item ${comp.status}" style="display: flex; justify-content: space-between; align-items: center; padding: 15px; border: 1px solid ${comp.status === "slower" ? "#fecaca" : "#bbf7d0"}; border-radius: 6px; background: ${comp.status === "slower" ? "#fef2f2" : "#f0fdf4"};">
                             <div style="flex: 1;">
-                                <div style="font-weight: 600; color: #374151; margin-bottom: 5px;">${comp.testName}</div>
+                                <div style="font-weight: 600; color: #374151; margin-bottom: 5px;">${escapeHtml(comp.testName)}</div>
                                 <div style="display: flex; gap: 20px; font-size: 13px; color: #6b7280;">
                                     <span>Previous: ${formatDuration(parseFloat(comp.previousAvg))}</span>
                                     <span>Current: ${formatDuration(parseFloat(comp.currentAvg))}</span>
@@ -1932,7 +1945,7 @@ ${insightsCss}${kpiCss}${healthCss}${apiOverviewCss}${trendCss}${apiTestsCss}
 												).toLowerCase();
 
 												return `
-                            <tr class="${isCurrentRun ? "current-run" : ""}" data-search-text="${searchText}">
+                            <tr class="${isCurrentRun ? "current-run" : ""}" data-search-text="${escapeHtml(searchText)}">
                                 <td>
                                     ${isCurrentRun ? "🟢 " : ""}${runDate}
                                     ${isCurrentRun ? '<span class="badge" style="background: #dbeafe; color: #1e40af; margin-left: 8px;">Current</span>' : ""}
