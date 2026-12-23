@@ -3011,7 +3011,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
                 ${kpiBlock({ summary, apiLogs, securityLogs, durationText: formatDuration(totalDuration) })}
                 
                 <div style="background: white; border: 1px solid #e5e7eb; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
-                    <h3 style="font-size: 16px; margin-bottom: 10px;">Pass Rate <span style="font-weight: 500; opacity: 0.8;">${passRate}%</span></h3>
+                    <h3 style="font-size: 16px; margin-bottom: 10px;">Pass Rate <span style="font-weight: 500; opacity: 0.8;">${passRate}%</span> <span style="font-weight: 400; font-size: 12px; color: #6b7280;" title="Pass Rate = passed / all tests (skipped tests count against it). Release Readiness uses passed / executed tests (skipped excluded).">of all ${summary.tests || 0} tests${(summary.skipped || 0) > 0 ? ` (${summary.skipped} skipped included) · ${(summary.passed || 0) + (summary.failed || 0) > 0 ? (((summary.passed || 0) / ((summary.passed || 0) + (summary.failed || 0))) * 100).toFixed(1) : 0}% of executed` : ""}</span></h3>
                     <div class="progress-bar">
                         <div class="progress-fill" style="width: ${passRate}%; background: ${getPassRateGradient(passRate)};"></div>
                     </div>

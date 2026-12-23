@@ -184,7 +184,7 @@ function buildOverviewUnsafe({ hasUI, hasAPI, uiHistoryPath, apiHistoryPath, his
 	rows.push({
 		link: failedUiCount > 0 ? "ui-failed" : "ui-all",
 		linkHint: failedUiCount > 0 ? "Open the failed UI tests" : "Open all UI tests",
-		label: "UI Tests",
+		label: "UI Tests (of executed)",
 		value: uiStats.executed ? fmtPct(pct(uiStats.passed, uiStats.executed)) : "n/a",
 		kind: !uiStats.executed ? "na" : uiStats.failed > 0 ? "fail" : "ok",
 		hint: uiStats.executed ? `${uiStats.passed}/${uiStats.executed} executed passed` : "No UI tests in this run",
@@ -195,7 +195,7 @@ function buildOverviewUnsafe({ hasUI, hasAPI, uiHistoryPath, apiHistoryPath, his
 	rows.push({
 		link: hasAPI && apiRate !== null ? (failedApiCount > 0 ? apiFailedLink : "api-all") : null,
 		linkHint: failedApiCount > 0 ? (failedApiTestCount > 0 ? "Open the failed API tests (Failed Tests tab)" : "Open the failed API calls") : "Open all API tests",
-		label: "API Tests",
+		label: "API Tests (of executed)",
 		value: fmtPct(apiRate),
 		kind: apiRate === null ? "na" : (apiStats ? apiStats.failed : failedLogs.length) > 0 ? "fail" : "ok",
 		hint: apiStats ? `${apiStats.passed}/${apiStats.executed} executed passed` : apiOnlyLogs.length ? `${apiOnlyLogs.length - failedLogs.length}/${apiOnlyLogs.length} API tests passed` : "No API tests in this run",
