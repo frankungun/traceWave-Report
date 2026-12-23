@@ -50,6 +50,9 @@ const P = {
 	cog: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
 	palette: '<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>',
 	bulb: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+	info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+	chevronRight: '<path d="m9 18 6-6-6-6"/>',
+	tick: '<path d="M20 6 9 17l-5-5"/>',
 	plug: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
 };
 // emoji -> [icon, tone]
@@ -62,7 +65,7 @@ const MAP = {
 	"🏷": ["tag"], "🎯": ["target"], "🛡": ["shield"], "🔰": ["shieldCheck", "pass"], "🕘": ["history"], "🕸": ["network"], "📄": ["fileCode"], "📑": ["copy"], "🔀": ["shuffle"], "📅": ["calendar"], "➡": ["right"],
 	"📁": ["folder"], "📝": ["file"], "📜": ["file"], "📥": ["download"], "📦": ["pkg"], "🐌": ["gauge"], "🐢": ["gauge"],
 	"🏆": ["trophy"], "🏢": ["building"], "🔒": ["lock"], "🗄": ["db"], "🤖": ["bot"], "📚": ["book"], "👆": ["pointer"],
-	"⌨": ["kbd"], "⏭": ["skip"], "⚙": ["cog"], "🎨": ["palette"], "💡": ["bulb"], "🔌": ["plug"],
+	"⌨": ["kbd"], "ℹ": ["info", "accent"], "▶": ["chevronRight"], "✓": ["tick"], "▲": ["up"], "▼": ["down"], "↑": ["up"], "↓": ["down"], "⏭": ["skip"], "⚙": ["cog"], "🎨": ["palette"], "💡": ["bulb"], "🔌": ["plug"],
 };
 const emojiIconCss = `.twi{display:inline-flex;align-items:center;vertical-align:-0.18em;width:1.05em;height:1.05em;flex:none;color:currentColor;line-height:1}
 .twi svg{width:100%;height:100%;display:block}
@@ -90,6 +93,58 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 new MutationObserver(function(ms){if(busy)return;busy=true;ms.forEach(function(m){if(m.type==="characterData"){fix(m.target.parentNode)}else m.addedNodes.forEach(function(a){fix(a.nodeType===3?a.parentNode:a)})});busy=false}).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
 })();</script>`;
 
+// Native <option> elements cannot hold SVG, so selects marked with data-tw-icons ({"value": "icon"} or
+// {"value": ["icon", "tone"]}) are shown through a small custom listbox that uses the same inline icons as the
+// rest of the report. The original <select> stays in the DOM (hidden): id, onchange and .value keep working,
+// and code that sets select.value updates the visible label.
+const SELECT_ICONS = ["listChecks", "check", "x", "skip", "refresh", "history", "timer", "warn"];
+const iconSelectCss = `.tw-sel{position:relative;display:inline-block;font-size:12px;vertical-align:middle}
+.tw-sel-btn{display:inline-flex;align-items:center;gap:8px;min-width:150px;padding:8px 12px;border:1px solid var(--c-border,#d1d5db);border-radius:6px;background:var(--c-card,#fff);color:var(--c-text,#1f2937);font:inherit;cursor:pointer;text-align:left}
+.tw-sel-btn:hover{border-color:var(--c-muted,#9ca3af)}.tw-sel-btn:focus-visible,.tw-sel.open .tw-sel-btn{outline:2px solid var(--c-accent,#2563eb);outline-offset:1px}
+.tw-sel-label{flex:1;white-space:nowrap}.tw-sel-chev{width:14px;height:14px;flex:none;color:var(--c-muted,#64748b);transition:transform .15s}.tw-sel.open .tw-sel-chev{transform:rotate(180deg)}
+.tw-sel-list{position:absolute;z-index:60;top:calc(100% + 4px);left:0;min-width:100%;margin:0;padding:4px;list-style:none;background:var(--c-card,#fff);border:1px solid var(--c-border,#d8dee6);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.tw-sel-list[hidden]{display:none}
+.tw-sel-item{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:6px;cursor:pointer;white-space:nowrap;color:var(--c-text,#1f2937)}
+.tw-sel-item:hover,.tw-sel-item.active{background:var(--c-surface,#f1f5f9)}.tw-sel-item[aria-selected="true"]{font-weight:600}
+.tw-sel-tick{width:14px;height:14px;margin-left:auto;flex:none;color:var(--c-accent,#2563eb);visibility:hidden}.tw-sel-item[aria-selected="true"] .tw-sel-tick{visibility:visible}`;
+const iconSelectScript = `<style>${iconSelectCss}</style><script>(function(){
+var P=${JSON.stringify(Object.fromEntries(SELECT_ICONS.map((k) => [k, P[k]])))};
+var CHEV='<svg class="tw-sel-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+var TICK='<svg class="tw-sel-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+function icon(name,tone){var d=P[name];if(!d)return "";return '<span class="twi '+(tone||"")+'" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg></span>'}
+function enhance(sel){
+ if(sel.__twSel)return;sel.__twSel=true;
+ var map={};try{map=JSON.parse(sel.getAttribute("data-tw-icons")||"{}")}catch(e){}
+ var wrap=document.createElement("div");wrap.className="tw-sel";
+ var btn=document.createElement("button");btn.type="button";btn.className="tw-sel-btn";btn.setAttribute("aria-haspopup","listbox");btn.setAttribute("aria-expanded","false");
+ var list=document.createElement("ul");list.className="tw-sel-list";list.setAttribute("role","listbox");list.hidden=true;
+ sel.parentNode.insertBefore(wrap,sel);wrap.appendChild(btn);wrap.appendChild(list);wrap.appendChild(sel);sel.style.display="none";
+ function ic(v){var m=map[v];if(!m)return "";return Array.isArray(m)?icon(m[0],m[1]):icon(m)}
+ var items=Array.prototype.map.call(sel.options,function(o){
+  var li=document.createElement("li");li.className="tw-sel-item";li.setAttribute("role","option");li.setAttribute("data-value",o.value);
+  li.innerHTML=ic(o.value)+'<span class="tw-sel-text"></span>'+TICK;li.querySelector(".tw-sel-text").textContent=o.textContent;list.appendChild(li);return li});
+ var active=-1;
+ function render(){var cur=sel.options[sel.selectedIndex];
+  btn.innerHTML=ic(cur?cur.value:"")+'<span class="tw-sel-label"></span>'+CHEV;btn.querySelector(".tw-sel-label").textContent=cur?cur.textContent:"";
+  items.forEach(function(li){li.setAttribute("aria-selected",li.getAttribute("data-value")===sel.value?"true":"false")})}
+ function mark(i){active=i;items.forEach(function(li,n){li.classList.toggle("active",n===i)});if(items[i])items[i].scrollIntoView({block:"nearest"})}
+ function open(){list.hidden=false;wrap.classList.add("open");btn.setAttribute("aria-expanded","true");mark(Math.max(sel.selectedIndex,0))}
+ function close(){list.hidden=true;wrap.classList.remove("open");btn.setAttribute("aria-expanded","false")}
+ function choose(i){var o=sel.options[i];if(!o)return;close();if(sel.value!==o.value){sel.value=o.value;sel.dispatchEvent(new Event("change",{bubbles:true}))}btn.focus()}
+ btn.addEventListener("click",function(){list.hidden?open():close()});
+ items.forEach(function(li,i){li.addEventListener("click",function(){choose(i)});li.addEventListener("mouseenter",function(){mark(i)})});
+ btn.addEventListener("keydown",function(e){var k=e.key;
+  if(k==="ArrowDown"||k==="ArrowUp"){e.preventDefault();if(list.hidden)open();else mark(Math.min(items.length-1,Math.max(0,active+(k==="ArrowDown"?1:-1))))}
+  else if((k==="Enter"||k===" ")&&!list.hidden){e.preventDefault();choose(active)}
+  else if(k==="Escape"&&!list.hidden){e.preventDefault();close()}});
+ document.addEventListener("click",function(e){if(!wrap.contains(e.target))close()});
+ var d=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,"value");
+ Object.defineProperty(sel,"value",{get:function(){return d.get.call(sel)},set:function(v){d.set.call(sel,v);render()},configurable:true});
+ render()}
+function run(){document.querySelectorAll("select[data-tw-icons]").forEach(enhance)}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",run);else run();
+})();</script>`;
+
 const CHEV = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")";
 const testDetailCss = `
 tr[id^="testSteps"] details,details[data-search-text] details{background:var(--c-card,#fff) !important;border:1px solid var(--c-border,#d8dee6) !important;border-radius:8px !important;padding:0 !important;margin-bottom:8px !important;}
@@ -105,4 +160,4 @@ tr[id^="testSteps"] details>summary .twi.pass,details[data-search-text] details>
 tr[id^="testSteps"]>td>div{background:var(--c-surface,#f1f5f9) !important;}
 tr[id^="testSteps"] div[style*="padding: 4px 8px"]{background:var(--c-card,#fff) !important;border:1px solid var(--c-border,#d8dee6) !important;border-radius:8px !important;color:var(--c-text,#1f2937) !important;padding:8px 12px !important;}
 `;
-module.exports = { emojiIconScript, emojiIconCss, testDetailCss };
+module.exports = { emojiIconScript, emojiIconCss, iconSelectScript, testDetailCss };

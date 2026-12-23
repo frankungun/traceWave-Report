@@ -11,7 +11,7 @@ const { faviconLink } = require("./theme/branding");
 const { emojiIconScript } = require("./theme/emoji-icons");
 const path = require("path");
 const { getChartJsScriptTag } = require("./utils/chartjs-inline");
-const { classifyApiLogs } = require("./utils/api-failure-metrics");
+const { classifyApiLogs, isExpectedHttpFailure } = require("./utils/api-failure-metrics");
 
 /**
  * Escapes text for safe use in HTML text and double-quoted attribute values.
@@ -171,7 +171,7 @@ function generateAPIInsights(currentStats, history, logs) {
 			type: testsWithFailures > executedTests * 0.3 ? "critical" : "warning",
 			icon: "📊",
 			title: "Test Coverage Impact",
-			message: `${testsWithFailures} out of ${executedTests} tests failed their final verdict | ${testCoverage}% passed | ${currentStats.testsWithHttpErrors} test run(s) had HTTP errors (${currentStats.expectedErrorResponses} expected in passing tests, ${currentStats.unexpectedHttpErrors} unexpected)${currentStats.failedAttempts ? ` | ${currentStats.failedAttempts} failed attempt(s) passed on retry` : ""} | Review failing endpoints`,
+			message: `${testsWithFailures} out of ${executedTests} tests failed their final verdict | ${testCoverage}% passed | ${currentStats.testsWithHttpErrors} test run(s) had HTTP errors (${currentStats.expectedErrorResponses} expected in passing tests, ${currentStats.unexpectedHttpErrors} unexpected)${currentStats.failedAttempts ? ` | ${currentStats.failedAttempts} failed attempt(s) retried` : ""} | Review failing endpoints`,
 		});
 	} else if (currentStats.totalTests > 0) {
 		insights.push({
@@ -620,24 +620,31 @@ function groupFailedApisByEndpoint(logs) {
 						method: api.method,
 						url: api.url,
 						totalFailures: 0,
+						expectedFailures: 0,
+						unexpectedFailures: 0,
 						failedInTests: [],
 					});
 				}
 
+				// Expected = the test still passed, i.e. the test asked for this response.
+				const expected = isExpectedHttpFailure(log);
 				const apiData = apiMap.get(key);
 				apiData.totalFailures++;
+				if (expected) apiData.expectedFailures++;
+				else apiData.unexpectedFailures++;
 				apiData.failedInTests.push({
 					testName: log.testName,
 					errorText: api.errorText,
 					timestamp: api.timestamp,
+					expected,
 				});
 			});
 		}
 	});
 
-	// Convert map to array and sort by total failures (most failures first)
+	// Unexpected failures first (they need attention), then expected ones; most failures first within each.
 	const groupedApis = Array.from(apiMap.values());
-	groupedApis.sort((a, b) => b.totalFailures - a.totalFailures);
+	groupedApis.sort((a, b) => (b.unexpectedFailures > 0) - (a.unexpectedFailures > 0) || b.totalFailures - a.totalFailures);
 
 	return groupedApis;
 }
@@ -762,6 +769,11 @@ function generateHtmlReport(
 	// Create darker shade for gradient end
 	const primaryColorDark = darkenColor(primaryColor, 15);
 	const secondaryColorDark = darkenColor(secondaryColor, 15);
+
+	// Failed-endpoint groups split by whether the owning test still passed (expected) or not.
+	const unexpectedEndpointCount = groupedFailedApis.filter((g) => g.unexpectedFailures > 0).length;
+	const expectedOnlyEndpointCount = groupedFailedApis.length - unexpectedEndpointCount;
+	const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 	const html = `
 <!DOCTYPE html>
@@ -1071,6 +1083,12 @@ function generateHtmlReport(
             margin-left: 10px;
         }
         .badge.error { background: #fee2e2; color: #dc2626; }
+        .badge.expected { background: #e0e7ff; color: #4338ca; }
+        .badge.pass { background: #dcfce7; color: #15803d; }
+        /* Dark theme forces every descendant of .data-table td to a light text colour; keep the chip colours. */
+        body .data-table td .badge.error { color: #dc2626 !important; }
+        body .data-table td .badge.expected { color: #4338ca !important; }
+        body .data-table td .badge.pass { color: #15803d !important; }
         .badge.warning { background: #fef3c7; color: ${secondaryColorDark}; }
         
         .history-table {
@@ -1418,6 +1436,10 @@ function generateHtmlReport(
             background: #fee2e2;
             color: #dc2626;
         }
+        .tab-badge.expected {
+            background: #e0e7ff;
+            color: #4338ca;
+        }
         .tab-badge.warning {
             background: #fef3c7;
             color: ${secondaryColorDark};
@@ -1475,12 +1497,12 @@ ${insightsCss}${kpiCss}${healthCss}${apiOverviewCss}${trendCss}${apiTestsCss}
 										}
                     <button class="tab-button" onclick="switchTab('failedApis')" title="${
 											groupedFailedApis.length > 0
-												? `${groupedFailedApis.length} API endpoint${groupedFailedApis.length > 1 ? "s" : ""} failed - Click to see details`
+												? `${plural(unexpectedEndpointCount, "unexpected failed endpoint")}, ${plural(expectedOnlyEndpointCount, "expected error endpoint")} (test passed) - Click to see details`
 												: "All API calls passed successfully"
 										}">
-                        <span class="tab-icon">❌</span>
+                        <span class="tab-icon">${unexpectedEndpointCount > 0 ? "❌" : "ℹ️"}</span>
                         <span>Failed</span>
-                        ${groupedFailedApis.length > 0 ? `<span class="tab-badge error" style="margin-left: auto;">${groupedFailedApis.length}</span>` : ""}
+                        ${unexpectedEndpointCount > 0 ? `<span class="tab-badge error" style="margin-left: auto;">${unexpectedEndpointCount}</span>` : expectedOnlyEndpointCount > 0 ? `<span class="tab-badge expected" style="margin-left: auto;" title="Expected error responses - the tests passed">${expectedOnlyEndpointCount} expected</span>` : ""}
                     </button>
                     <button class="tab-button" onclick="switchTab('slowApis')" title="${
 											groupedSlowApis.length > 0
@@ -1567,8 +1589,8 @@ ${insightsCss}${kpiCss}${healthCss}${apiOverviewCss}${trendCss}${apiTestsCss}
                 ${
 									groupedFailedApis.length > 0
 										? `
-                <h2 style="margin-top: 0;">❌ Failed APIs <span class="badge error">${groupedFailedApis.length} unique endpoint${groupedFailedApis.length > 1 ? "s" : ""}</span></h2>
-                <p style="color: #666; font-size: 13px; margin-bottom: 15px;">Failed APIs grouped by endpoint - Expandable rows show which tests failed</p>
+                <h2 style="margin-top: 0;">${unexpectedEndpointCount > 0 ? "❌" : "ℹ️"} API Error Responses ${unexpectedEndpointCount > 0 ? `<span class="badge error">${plural(unexpectedEndpointCount, "unexpected endpoint")}</span>` : `<span class="badge pass">0 unexpected</span>`} ${expectedOnlyEndpointCount > 0 ? `<span class="badge expected" title="The owning test passed - these error responses are what the test asked for">${plural(expectedOnlyEndpointCount, "expected endpoint")}</span>` : ""}</h2>
+                <p style="color: #666; font-size: 13px; margin-bottom: 15px;">API error responses grouped by endpoint - Expandable rows show which tests failed. <strong>Expected</strong> = the test passed, so the error response is part of what it verifies (e.g. a pending page that must return 404, a request the test aborts on purpose). Only <strong>Unexpected</strong> rows need attention.</p>
             
             <div class="filter-container">
                 <span class="filter-label">Search:</span>
@@ -1612,24 +1634,24 @@ ${insightsCss}${kpiCss}${healthCss}${apiOverviewCss}${trendCss}${apiTestsCss}
                             <tr class="test-row-expandable" onclick="toggleApiDetails(this, ${apiIndex})" data-search-text="${escapeHtml(searchText)}">
                                 <td><span class="api-method ${escapeHtml(api.method.toLowerCase())}">${escapeHtml(api.method)}</span></td>
                                 <td style="font-family: monospace; font-size: 12px; max-width: 500px; word-break: break-all;">${escapeHtml(api.url)}</td>
-                                <td><span style="color: #dc2626; font-weight: 600;">${api.totalFailures}×</span></td>
+                                <td><span style="color: ${api.unexpectedFailures > 0 ? "#dc2626" : "#64748b"}; font-weight: 600;">${api.totalFailures}×</span> ${api.unexpectedFailures === 0 ? `<span class="badge expected" title="The test passed - this error response is expected">Expected</span>` : api.expectedFailures > 0 ? `<span class="badge error">${api.unexpectedFailures} unexpected</span> <span class="badge expected">${api.expectedFailures} expected</span>` : `<span class="badge error">Unexpected</span>`}</td>
                                 <td>${uniqueTests} test${uniqueTests > 1 ? "s" : ""}</td>
                                 <td><span class="expand-icon">▶</span> Expand</td>
                             </tr>
                             <tr id="apiDetails${apiIndex}" style="display: none;">
                                 <td colspan="5" class="api-details-cell">
                                     <div class="api-details-container">
-                                        <h4 style="margin-bottom: 10px; color: #374151;">Failed in ${uniqueTests} test${uniqueTests > 1 ? "s" : ""}:</h4>
+                                        <h4 style="margin-bottom: 10px; color: #374151;">${api.unexpectedFailures === 0 ? "Expected error response in" : "Failed in"} ${uniqueTests} test${uniqueTests > 1 ? "s" : ""}:</h4>
                                         ${api.failedInTests
 																					.map(
 																						(failure) => `
                                             <div class="api-detail-item">
                                                 <div class="api-detail-header">
-                                                    <span style="font-weight: 600; color: #374151;">🧪 ${escapeHtml(failure.testName)}</span>
+                                                    <span style="font-weight: 600; color: #374151;">🧪 ${escapeHtml(failure.testName)} ${failure.expected ? `<span class="badge expected" title="The test passed, so this response was expected">Expected - test passed</span>` : `<span class="badge error">Unexpected</span>`}</span>
                                                     <span style="font-size: 11px; color: #9ca3af;">${new Date(failure.timestamp).toLocaleString()}</span>
                                                 </div>
-                                                <div style="color: #dc2626; margin-top: 5px; font-weight: 500;">
-                                                    Error: ${escapeHtml(failure.errorText)}
+                                                <div style="color: ${failure.expected ? "#64748b" : "#dc2626"}; margin-top: 5px; font-weight: 500;">
+                                                    ${failure.expected ? "Response" : "Error"}: ${escapeHtml(failure.errorText)}
                                                 </div>
                                                 <div style="color: #9ca3af; font-size: 11px; margin-top: 3px;">
                                                     Timestamp: ${failure.timestamp}
@@ -1651,8 +1673,8 @@ ${insightsCss}${kpiCss}${healthCss}${apiOverviewCss}${trendCss}${apiTestsCss}
 										: `
             <div class="empty-state">
                 <div style="font-size: 48px;">✅</div>
-                <h3>No Failed APIs</h3>
-                <p>All API calls passed successfully!</p>
+                <h3>No API Error Responses</h3>
+                <p>All API calls returned successful responses.</p>
             </div>
         `
 								}
@@ -1911,7 +1933,7 @@ ${insightsCss}${kpiCss}${healthCss}${apiOverviewCss}${trendCss}${apiTestsCss}
 													} else if (run.stats.totalFailed < previousRun.stats.totalFailed) {
 														failedTrend = '<span class="trend-indicator trend-down">↓</span>';
 													} else {
-														failedTrend = '<span class="trend-indicator trend-same">→</span>';
+														failedTrend = '<span class="trend-indicator trend-same">➡</span>';
 													}
 
 													// Slow API trend
@@ -1920,7 +1942,7 @@ ${insightsCss}${kpiCss}${healthCss}${apiOverviewCss}${trendCss}${apiTestsCss}
 													} else if (slowCount < prevSlowCount) {
 														slowTrend = '<span class="trend-indicator trend-down">↓</span>';
 													} else {
-														slowTrend = '<span class="trend-indicator trend-same">→</span>';
+														slowTrend = '<span class="trend-indicator trend-same">➡</span>';
 													}
 
 													// Avg duration trend
@@ -1929,7 +1951,7 @@ ${insightsCss}${kpiCss}${healthCss}${apiOverviewCss}${trendCss}${apiTestsCss}
 													} else if (run.stats.avgDuration < previousRun.stats.avgDuration - 50) {
 														avgDurationTrend = '<span class="trend-indicator trend-down">↓</span>';
 													} else {
-														avgDurationTrend = '<span class="trend-indicator trend-same">→</span>';
+														avgDurationTrend = '<span class="trend-indicator trend-same">➡</span>';
 													}
 												}
 

@@ -202,6 +202,18 @@ function buildOverviewUnsafe({ hasUI, hasAPI, uiHistoryPath, apiHistoryPath, his
 		kind: apiRate === null ? "na" : (apiStats ? apiStats.failed : failedLogs.length) > 0 ? "fail" : "ok",
 		hint: apiStats ? `${apiStats.passed}/${apiStats.executed} executed passed` : apiOnlyLogs.length ? `${apiOnlyLogs.length - failedLogs.length}/${apiOnlyLogs.length} API tests passed` : "No API tests in this run",
 	});
+	// HTTP calls recorded while the UI tests ran. Not API test results: only failures the tests did not ask for count.
+	const callMetrics = Array.isArray(apiLogs) && apiLogs.length ? classifyApiLogs(apiLogs) : null;
+	rows.push({
+		link: hasAPI && callMetrics ? (callMetrics.unexpectedHttpErrors > 0 ? "api-failed" : "api-all") : null,
+		linkHint: callMetrics && callMetrics.unexpectedHttpErrors > 0 ? "Open the API error responses" : "Open all API calls",
+		label: "API Calls (during UI tests)",
+		value: !callMetrics ? "n/a" : callMetrics.unexpectedHttpErrors > 0 ? `${callMetrics.unexpectedHttpErrors} unexpected` : "0 unexpected",
+		kind: !callMetrics ? "na" : callMetrics.unexpectedHttpErrors > 0 ? "fail" : "ok",
+		hint: !callMetrics
+			? "No API calls were captured in this run"
+			: `${callMetrics.failedHttpRequests} failed HTTP call${callMetrics.failedHttpRequests === 1 ? "" : "s"}: ${callMetrics.expectedErrorResponses} expected (the test passed), ${callMetrics.unexpectedHttpErrors} unexpected`,
+	});
 	rows.push({
 		link: "security",
 		linkHint: "Open the Security findings",
@@ -281,11 +293,12 @@ function buildOverviewUnsafe({ hasUI, hasAPI, uiHistoryPath, apiHistoryPath, his
 	const apiEvaluated = (apiStats ? apiStats.executed > 0 : false) || apiOnlyLogs.length > 0;
 	const uiEvaluated = uiStats.executed > 0;
 	const statusButton = (scope, state, link, okLink) => {
+		const scopeLabel = scope === "Security" ? scope : `${scope} Tests`;
 		if (state === "na") {
-			return `<span class="ov-status na" title="No ${scope} tests were executed in this run">${icon("alert")}<span>${scope}: Not Evaluated</span></span>`;
+			return `<span class="ov-status na" title="${scope === "API" ? "No standalone API tests were executed in this run" : `No ${scope} tests were executed in this run`}">${icon("alert")}<span>${scopeLabel}: Not Evaluated</span></span>`;
 		}
 		const bad = state === "review";
-		return `<button type="button" class="ov-status ${bad ? "review" : "ready"}" onclick="twGo('${bad ? link : okLink}')" title="${bad ? `Open the failed ${scope} tests` : `Open all ${scope} tests`}">${icon(bad ? "alert" : "check")}<span>${scope}: ${bad ? "Review Required" : "Ready for Release"}</span></button>`;
+		return `<button type="button" class="ov-status ${bad ? "review" : "ready"}" onclick="twGo('${bad ? link : okLink}')" title="${bad ? `Open the failed ${scope} tests` : `Open all ${scope} tests`}">${icon(bad ? "alert" : "check")}<span>${scopeLabel}: ${bad ? "Review Required" : "Ready for Release"}</span></button>`;
 	};
 	const statusButtons = [
 		statusButton("UI", failedUiCount > 0 ? "review" : uiEvaluated ? "ready" : "na", "ui-failed", "ui-all"),
@@ -295,7 +308,7 @@ function buildOverviewUnsafe({ hasUI, hasAPI, uiHistoryPath, apiHistoryPath, his
 	const notEvaluated = [!uiEvaluated ? "UI" : "", !apiEvaluated ? "API" : ""].filter(Boolean);
 	const passedText = notEvaluated.length === 2
 		? "No UI or API tests were executed in this run."
-		: `All executed tests passed.${notEvaluated.length ? ` ${notEvaluated[0]} tests were not evaluated.` : ""}`;
+		: `All executed tests passed.${notEvaluated.length ? (notEvaluated[0] === "API" ? " No standalone API tests ran." : " UI tests were not evaluated.") : ""}`;
 
 	const html = `
 <div class="ov">
@@ -331,7 +344,7 @@ function buildOverviewUnsafe({ hasUI, hasAPI, uiHistoryPath, apiHistoryPath, his
 		</section>
 	</div>
 </div>
-<script>function twMoveKpi(){var k=document.getElementById('kpBlock'),t=document.getElementById('kpSlot');if(k&&t){t.appendChild(k);}}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',twMoveKpi);}else{twMoveKpi();}function twTab(n){var b=document.querySelector(".tab-button[data-tab='"+n+"']");if(b)b.click();}function twGo(t){if(t==='api-failed'||t==='api-all'){if(window.parent&&window.parent.openReportTab){window.parent.openReportTab('api',t==='api-failed'?'failedApis':'allTests');}return;}if(t==='ui-failed'){twTab('failed');return;}if(t==='security'){twTab('security');return;}if(t==='flaky'){twTab('tests');var f=document.getElementById('testsStatusFilter');if(f){f.value='flaky';f.dispatchEvent(new Event('change'));}return;}twTab('tests');}</script>`;
+<script>function twMoveKpi(){var k=document.getElementById('kpBlock'),t=document.getElementById('kpSlot');if(k&&t){t.appendChild(k);}}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',twMoveKpi);}else{twMoveKpi();}function twTab(n){var b=document.querySelector(".tab-button[data-tab='"+n+"']");if(b)b.click();}function twGo(t){if(t==='api-failed'||t==='api-all'){if(window.parent&&window.parent.openReportTab){window.parent.openReportTab('api',t==='api-failed'?'failedApis':'allTests');}return;}if(t==='ui-failed'){twTab('failed');return;}if(t==='security'){twTab('security');return;}if(t==='flaky'){if(typeof window.goToRetriedTests==='function'){window.goToRetriedTests();return;}twTab('tests');var f=document.getElementById('testsStatusFilter');if(f){f.value='flaky';f.dispatchEvent(new Event('change'));}return;}twTab('tests');}</script>`;
 
 	return { html, target, needsReview };
 }
@@ -508,7 +521,7 @@ const securityCss = `
 
 // Test Health Status card: status on the left, three run-over-run metrics on the right.
 function healthCardUnsafe(insight, total) {
-	const button = `<button type="button" class="th-btn" onclick="window.switchTab('insights', document.querySelector('.tab-button[data-tab=\\'insights\\']'))">View All ${total} Insights →</button>`;
+	const button = `<button type="button" class="th-btn" onclick="window.switchTab('insights', document.querySelector('.tab-button[data-tab=\\'insights\\']'))">View All ${total} Insights ➡</button>`;
 	const m = insight?.metrics;
 	if (!m) {
 		return `<section class="th-card"><div class="th-head"><h3>Test Health Status</h3>${button}</div><div class="th-fallback"><strong>${esc(insight?.title || "")}</strong> ${insight?.message || ""}</div></section>`;
@@ -519,7 +532,7 @@ function healthCardUnsafe(insight, total) {
 	const label = healthy ? "Healthy" : m.passRate >= 70 ? "Needs Attention" : "Critical";
 	const icon = healthy ? "pass" : "warn";
 	const c = m.compare;
-	const arrow = (v) => (v > 0 ? "↑" : v < 0 ? "↓" : "→");
+	const arrow = (v) => (v > 0 ? "↑" : v < 0 ? "↓" : "➡");
 	// Lower is better for failures and durations: an increase is red, a decrease is green.
 	const toneOf = (v) => (v > 0 ? "fail" : v < 0 ? "pass" : "muted");
 	const pctText = (v) => `${v > 0 ? "+" : ""}${v}%`;
@@ -788,11 +801,17 @@ function apiOverviewUnsafe({ stats, aiInsights, groupedFailedApis, formatDuratio
 	const failedTests = Array.isArray(stats?.failedAssertions) ? stats.failedAssertions : Array.isArray(stats?.failedTests) ? stats.failedTests : [];
 	const totalApis = stats?.totalApis || 0;
 	const httpRate = totalApis > 0 ? (stats.totalSuccessful / totalApis) * 100 : null;
-	const needsReview = failedTests.length > 0 || (stats?.totalFailed || 0) > 0;
+	// Failed HTTP calls inside tests that passed are expected responses (an asserted 404, a request the
+	// test aborts on purpose). Only unexpected ones need review; stats without the split keep the old total.
+	const expectedHttp = typeof stats?.expectedErrorResponses === "number" ? stats.expectedErrorResponses : 0;
+	const unexpectedHttp = typeof stats?.unexpectedHttpErrors === "number" ? stats.unexpectedHttpErrors : stats?.totalFailed || 0;
+	// "API Calls" status reflects the HTTP calls only; failed tests are reported by their own row/KPI.
+	const callsNeedReview = unexpectedHttp > 0;
+	const needsReview = failedTests.length > 0 || callsNeedReview;
 	const reviewText = failedTests.length
-		? `${failedTests.length} failed test${failedTests.length > 1 ? "s require" : " requires"} attention${(stats.totalFailed || 0) === 0 ? " despite successful HTTP calls" : ""}.`
-		: (stats?.totalFailed || 0) > 0
-			? `${stats.totalFailed} failed HTTP call${stats.totalFailed > 1 ? "s" : ""} need attention.`
+		? `${failedTests.length} failed test${failedTests.length > 1 ? "s" : ""} (with captured API calls) ${failedTests.length > 1 ? "require" : "requires"} attention${unexpectedHttp === 0 ? " - the HTTP calls themselves had no unexpected errors" : ""}.`
+		: unexpectedHttp > 0
+			? `${unexpectedHttp} unexpected failed HTTP call${unexpectedHttp > 1 ? "s" : ""} need attention.`
 			: "All executed API tests and HTTP calls passed.";
 	const ico = (name, cls = "") => `<span class="kp-icon ${cls}">${insIcon(name, 22)}</span>`;
 	const goAttr = (target, hint) =>
@@ -803,31 +822,33 @@ function apiOverviewUnsafe({ stats, aiInsights, groupedFailedApis, formatDuratio
 	const readiness = `<section class="th-card ao-ready">
 <div class="ao-ready-main">
 	<h3>Release Readiness</h3>
-	<div${needsReview ? goAttr(failedTests.length ? "table" : "tab:failedApis", failedTests.length ? "Go to the failed test assertions" : "Open the failed API calls").replace('class="ao-link"', 'class="ov-statusline review ao-link"') : ' class="ov-statusline ready"'}>${insIcon(needsReview ? "alert" : "check", 20)}<span>API: ${needsReview ? "Review Required" : "Ready for Release"}</span></div>
+	<div${callsNeedReview ? goAttr("tab:failedApis", "Open the API error responses").replace('class="ao-link"', 'class="ov-statusline review ao-link"') : ' class="ov-statusline ready"'}>${insIcon(callsNeedReview ? "alert" : "check", 20)}<span>API Calls: ${callsNeedReview ? "Review Required" : "No Errors"}</span></div>
 	<p class="ao-text">${esc(reviewText)}</p>
 	<p class="ao-note">API calls captured during UI tests are not API test results.</p>
 </div>
 <ul class="ao-rows">
-	${rowHtml("Failed Test Assertions", failedTests.length ? `${failedTests.length} failed` : "All passed", failedTests.length ? "fail" : "pass", failedTests.length ? "alert" : "check", failedTests.length ? "table" : "tab:allTests", failedTests.length ? "Go to the failed test assertions" : "Open all API tests")}
-	${rowHtml("HTTP Calls", httpRate === null ? "n/a" : `${httpRate.toFixed(httpRate === 100 ? 0 : 1)}% success`, (stats?.totalFailed || 0) > 0 ? "fail" : "pass", "check", (stats?.totalFailed || 0) > 0 ? "tab:failedApis" : "tab:allTests", (stats?.totalFailed || 0) > 0 ? "Open the failed API calls" : "Open all API tests")}
+	${rowHtml("Failed Tests (with captured API calls)", failedTests.length ? `${failedTests.length} failed` : "All passed", failedTests.length ? "fail" : "pass", failedTests.length ? "alert" : "check", failedTests.length ? "table" : "tab:allTests", failedTests.length ? "Go to the failed test assertions" : "Open all API tests")}
+	${rowHtml("HTTP Calls", httpRate === null ? "n/a" : `${httpRate.toFixed(httpRate === 100 ? 0 : 1)}% success`, unexpectedHttp > 0 ? "fail" : "pass", "check", (stats?.totalFailed || 0) > 0 ? "tab:failedApis" : "tab:allTests", (stats?.totalFailed || 0) > 0 ? (unexpectedHttp > 0 ? "Open the failed API calls" : "Open the expected error responses (tests passed)") : "Open all API tests")}
 	${rowHtml("Slow APIs", `${slow} detected`, slow > 0 ? "warn" : "pass", "timer", slow > 0 ? "tab:slowApis" : "tab:performance", slow > 0 ? "Open the slow APIs" : "Open the performance tab")}
 </ul>
 </section>`;
 	const card = (icon, tone, value, label, sub) =>
 		`<div class="kp-card">${ico(icon, tone)}<div class="kp-body"><div class="kp-value ${tone === "fail" ? "fail" : ""}">${esc(value)}</div><div class="kp-label">${esc(label)}</div>${sub ? `<div class="kp-sub">${esc(sub)}</div>` : ""}</div></div>`;
 	const failedCalls = stats?.totalFailed || 0;
-	const unique = Array.isArray(groupedFailedApis) ? groupedFailedApis.length : 0;
+	const groups = Array.isArray(groupedFailedApis) ? groupedFailedApis : [];
+	const unique = groups.filter((g) => (g.unexpectedFailures ?? g.totalFailures) > 0).length;
+	const uniqueExpected = groups.length - unique;
 	const kpis = `<div class="kp-grid kp-four">
-${card("clipboard", "", stats?.totalTests ?? 0, "Tests Executed")}
-${card("alert", failedTests.length ? "fail" : "pass", failedTests.length, "Failed Test Assertions", `Playwright verdict, of ${(stats?.totalTests ?? 0).toLocaleString("en-US")} tests with captured HTTP calls`)}
+${card("clipboard", "", stats?.executedTests ?? stats?.totalTests ?? 0, "Tests Executed")}
+${card("alert", failedTests.length ? "fail" : "pass", failedTests.length, "Failed Tests (with captured API calls)", `Playwright verdict, of ${(stats?.executedTests ?? stats?.totalTests ?? 0).toLocaleString("en-US")} tests with captured HTTP calls`)}
 ${card("info", "", totalApis.toLocaleString("en-US"), "API Calls")}
-${card("check", failedCalls ? "fail" : "pass", httpRate === null ? "n/a" : `${httpRate.toFixed(httpRate === 100 ? 0 : 1)}%`, "HTTP Success", `${(stats?.totalSuccessful || 0).toLocaleString("en-US")} / ${totalApis.toLocaleString("en-US")}`)}
+${card("check", unexpectedHttp ? "fail" : "pass", httpRate === null ? "n/a" : `${httpRate.toFixed(httpRate === 100 ? 0 : 1)}%`, "HTTP Success", `${(stats?.totalSuccessful || 0).toLocaleString("en-US")} / ${totalApis.toLocaleString("en-US")}`)}
 </div>
-<div class="kp-grid ${unique > 0 ? "kp-four" : "kp-three"}">
+<div class="kp-grid ${unique > 0 || uniqueExpected > 0 ? "kp-four" : "kp-three"}">
 ${card("timer", "", fmt(stats?.avgDuration || 0), "Average Response")}
 ${card("timer", "", fmt(stats?.maxDuration || 0), "Maximum Duration")}
 ${card("timer", slow ? "warn" : "", slow, "Slow APIs (>2 min)")}
-${unique > 0 ? card("alert", "fail", unique, "Unique Failed Endpoints") : ""}
+${unique > 0 ? card("alert", "fail", unique, "Unexpected Failed Endpoints", uniqueExpected > 0 ? `+ ${uniqueExpected} expected (tests passed)` : "") : uniqueExpected > 0 ? card("info", "", uniqueExpected, "Expected Error Endpoints", "Tests passed - not failures") : ""}
 </div>`;
 	const first = Array.isArray(aiInsights) && aiInsights.length ? aiInsights[0] : null;
 	let health = "";
@@ -836,11 +857,11 @@ ${unique > 0 ? card("alert", "fail", unique, "Unique Failed Endpoints") : ""}
 		const label = first.type === "success" ? "Healthy" : first.type === "critical" ? "Critical" : first.type === "warning" ? "Needs Attention" : "Information";
 		const summaryText = insStrip((String(first.message || "").split(" | ")[0] || "")).replace(/\s*[:\-]\s*$/, "");
 		health = `<section class="th-card">
-<div class="th-head"><h3>API Health Status</h3><button type="button" class="th-btn" onclick="switchTab('insights')">View All ${aiInsights.length} Insights →</button></div>
+<div class="th-head"><h3>API Health Status</h3><button type="button" class="th-btn" onclick="switchTab('insights')">View All ${aiInsights.length} Insights ➡</button></div>
 <div class="th-body">
 	<div class="th-status"><div class="th-state ${tone}">${insIcon(tone === "pass" ? "check" : "alert", 20)}<span>${label}</span></div><div class="th-text">${esc(summaryText)}</div></div>
 	<div class="th-metrics">
-		<div class="th-metric"><div class="th-label">Failed HTTP Requests</div><div><span class="th-big ${failedCalls ? "fail" : "pass"}">${failedCalls}</span></div><div class="th-sub">${typeof stats?.expectedErrorResponses === "number" ? `${stats.expectedErrorResponses.toLocaleString("en-US")} expected (passing tests), ${(stats.unexpectedHttpErrors || 0).toLocaleString("en-US")} unexpected` : "this run"} \u00b7 ${(stats?.testsWithHttpErrors || 0).toLocaleString("en-US")} tests with HTTP errors${stats?.failedAttempts ? ` \u00b7 ${stats.failedAttempts} failed attempts (passed on retry)` : ""}</div></div>
+		<div class="th-metric"><div class="th-label">Failed HTTP Requests</div><div><span class="th-big ${unexpectedHttp ? "fail" : failedCalls ? "" : "pass"}">${failedCalls}</span></div><div class="th-sub">${typeof stats?.expectedErrorResponses === "number" ? `${stats.expectedErrorResponses.toLocaleString("en-US")} expected (passing tests), ${(stats.unexpectedHttpErrors || 0).toLocaleString("en-US")} unexpected` : "this run"} \u00b7 ${(stats?.testsWithHttpErrors || 0).toLocaleString("en-US")} tests with HTTP errors${stats?.failedAttempts ? ` \u00b7 ${stats.failedAttempts} failed attempts (retried)` : ""}</div></div>
 		<div class="th-metric"><div class="th-label">Request Volume</div><div><span class="th-big">${totalApis.toLocaleString("en-US")}</span></div><div class="th-sub">API calls</div></div>
 		<div class="th-metric"><div class="th-label">Avg. Response</div><div><span class="th-big">${esc(fmt(stats?.avgDuration || 0))}</span></div><div class="th-sub">this run</div></div>
 	</div>
@@ -866,7 +887,7 @@ ${unique > 0 ? card("alert", "fail", unique, "Unique Failed Endpoints") : ""}
 			)
 			.join("");
 		table = `<section class="th-card" id="aoFailedTable">
-<div class="th-head"><h3 class="ao-h-fail">${insIcon("alert", 16)} Failed Test Assertions</h3><span class="ao-count">${failedTests.length}<button type="button" class="th-btn" onclick="twApiGo('ui')">Open in UI Failed Tests →</button></span></div>
+<div class="th-head"><h3 class="ao-h-fail">${insIcon("alert", 16)} Failed Tests (with captured API calls)</h3><span class="ao-count">${failedTests.length}<button type="button" class="th-btn" onclick="twApiGo('ui')">Open in UI Failed Tests ➡</button></span></div>
 <p class="ao-sub">${(stats?.totalFailed || 0) === 0 ? "HTTP calls succeeded, but test validation failed." : "Tests that failed in this run."}</p>
 <div class="ao-scroll"><table class="data-table ao-table"><thead><tr><th>Test ID</th><th>Test Scenario</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>
 ${failedTests.length > shown.length ? `<div class="ao-more">... and ${failedTests.length - shown.length} more</div>` : ""}
@@ -1034,7 +1055,7 @@ function apiHistoryPanelUnsafe({ history, formatDuration, maxRuns }) {
 		cards: [
 			tcCard({ icon: "activity", title: "HTTP Success", value: `${rateOf(last)}%`, tone: rateOf(last) >= 99 ? "pass" : rateOf(last) >= 90 ? "warn" : "fail", right: deltaText(rateOf(last), rateOf(prev), " pts"), chart: tcChart({ type: "line", values: runs.map(rateOf), color: rateOf(last) >= 99 ? "var(--c-pass,#15803d)" : "var(--c-warn,#b45309)" }), labels }),
 			tcCard({ icon: "clock", title: "Average Response", value: fmt(last.avg), right: deltaText(last.avg, prev.avg, "", true), chart: tcChart({ type: "line", values: runs.map((r) => r.avg), color: "var(--c-accent,#2563eb)" }), labels }),
-			tcCard({ icon: "circleX", title: "Failed Test Assertions", value: String(last.failedAssertions), tone: last.failedAssertions ? "fail" : "pass", right: deltaText(last.failedAssertions, prev.failedAssertions), chart: tcChart({ type: "bar", values: runs.map((r) => r.failedAssertions), color: "var(--c-fail,#dc2626)" }), labels }),
+			tcCard({ icon: "circleX", title: "Failed Tests (with captured API calls)", value: String(last.failedAssertions), tone: last.failedAssertions ? "fail" : "pass", right: deltaText(last.failedAssertions, prev.failedAssertions), chart: tcChart({ type: "bar", values: runs.map((r) => r.failedAssertions), color: "var(--c-fail,#dc2626)" }), labels }),
 			tcCard({ icon: "gauge", title: "Slow APIs", value: String(last.slow), tone: last.slow ? "warn" : "pass", right: deltaText(last.slow, prev.slow), chart: tcChart({ type: "line", values: runs.map((r) => r.slow), color: "var(--c-pass,#15803d)" }), labels }),
 		],
 	});

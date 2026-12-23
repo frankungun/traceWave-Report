@@ -454,6 +454,25 @@ function getPassRateGradient(passRate, secondaryColor, secondaryColorDark) {
 // Configuration
 const RESULTS_FILE = "reports/playwright-report/results.json";
 const CUSTOM_TEST_DATA_DIR = "reports/custom-test-data";
+
+// Retry attempts of a test, in the shape the Retry History card renders. The custom reporter's data
+// (reports/custom-test-data) wins when present; otherwise the CTRF results.json `retryAttempts`
+// (one entry per earlier attempt: status, duration, message, trace) is used, so the card also works
+// for repos that only run the CTRF reporter. attemptNumber is the position of the earlier attempt.
+function getRetryAttempts(test, customData) {
+	if (customData?.retryAttempts?.length > 0) return customData.retryAttempts;
+	const ctrf = Array.isArray(test?.retryAttempts) ? test.retryAttempts : [];
+	return ctrf.map((attempt, index) => {
+		const message = attempt?.message || attempt?.trace || "";
+		return {
+			attemptNumber: attempt?.attemptNumber ?? index + 1,
+			status: attempt?.status || "failed",
+			duration: attempt?.duration || 0,
+			error: message ? { message, stack: attempt?.trace } : undefined,
+		};
+	});
+}
+
 const REPORT_DIR = "reports/ui-test-report";
 
 // Read custom test data
@@ -1840,7 +1859,7 @@ ${testDetailCss}
 																						: null;
 
 																				// Get retry attempts from customTestData first
-																				let retryAttempts = customData?.retryAttempts || [];
+																				let retryAttempts = getRetryAttempts(test, customData);
 
 																				// If no retryAttempts in customData, check if test has retries
 																				// Playwright results.json format: test.retries (number) or test.results (array)

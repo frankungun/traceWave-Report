@@ -9,7 +9,7 @@
 const fs = require("fs");
 const { testDetailCss } = require("./theme/emoji-icons");
 const { faviconLink } = require("./theme/branding");
-const { emojiIconScript } = require("./theme/emoji-icons");
+const { emojiIconScript, iconSelectScript } = require("./theme/emoji-icons");
 const path = require("path");
 const { getChartJsScriptTag } = require("./utils/chartjs-inline");
 const { execFileSync } = require("child_process");
@@ -498,6 +498,25 @@ function extractTraceStepsFromAttachment(traceAttachment) {
 // Configuration
 const RESULTS_FILE = "reports/playwright-report/results.json";
 const CUSTOM_TEST_DATA_DIR = "reports/custom-test-data";
+
+// Retry attempts of a test, in the shape the Retry History card renders. The custom reporter's data
+// (reports/custom-test-data) wins when present; otherwise the CTRF results.json `retryAttempts`
+// (one entry per earlier attempt: status, duration, message, trace) is used, so the card also works
+// for repos that only run the CTRF reporter. attemptNumber is the position of the earlier attempt.
+function getRetryAttempts(test, customData) {
+	if (customData?.retryAttempts?.length > 0) return customData.retryAttempts;
+	const ctrf = Array.isArray(test?.retryAttempts) ? test.retryAttempts : [];
+	return ctrf.map((attempt, index) => {
+		const message = attempt?.message || attempt?.trace || "";
+		return {
+			attemptNumber: attempt?.attemptNumber ?? index + 1,
+			status: attempt?.status || "failed",
+			duration: attempt?.duration || 0,
+			error: message ? { message, stack: attempt?.trace } : undefined,
+		};
+	});
+}
+
 const REPORT_DIR = "reports/ui-test-report";
 const HISTORY_FILE = path.join(REPORT_DIR, "history.json");
 
@@ -3116,12 +3135,13 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
 											enableFilters
 												? `
                     <input type="text" id="testsFilter" class="filter-input" placeholder="🔍 Filter by suite, test name..." style="flex: 1; min-width: 250px;">
-                    <select id="testsStatusFilter" onchange="filterTestsByStatus(this.value)" style="padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 12px; cursor: pointer; background: white;">
+                    <select id="testsStatusFilter" data-tw-icons='{"all":"listChecks","passed":["check","pass"],"failed":["x","fail"],"skipped":["skip","muted"],"flaky":["refresh","warn"],"retried":"history"}' onchange="filterTestsByStatus(this.value)" style="padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 12px; cursor: pointer; background: white;">
                         <option value="all">All Status</option>
-                        <option value="passed">✅ Passed</option>
-                        <option value="failed">❌ Failed</option>
-                        <option value="skipped">⏭️ Skipped</option>
-                        <option value="flaky">🔄 Flaky</option>
+                        <option value="passed">Passed</option>
+                        <option value="failed">Failed</option>
+                        <option value="skipped">Skipped</option>
+                        <option value="flaky">Flaky</option>
+                        <option value="retried">Retried (any outcome)</option>
                     </select>
                     <button onclick="window.clearTestsFilter()" class="clear-filter-btn">Clear</button>
                     `
@@ -3290,7 +3310,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
 																		const customDataForAllTests = Object.values(customTestData).find(
 																			(data) => data.title === test.name
 																		);
-																		const hasRetryAttemptsAllTests = customDataForAllTests?.retryAttempts?.length > 0;
+																		const hasRetryAttemptsAllTests = getRetryAttempts(test, customDataForAllTests).length > 0;
 																		const isRetryAllTests = hasRetryAttemptsAllTests && test.status === "passed";
 																		const testIdForVideoAllTests =
 																			customDataForAllTests?.id || test.id || test.testId || test.name;
@@ -3342,7 +3362,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
 																			customData?.steps?.length > 0
 																				? customData.steps
 																				: extractTraceStepsFromAttachment(traceAttachment);
-																		const retryAttempts = customData?.retryAttempts || [];
+																		const retryAttempts = getRetryAttempts(test, customData);
 
 																		// Override status display if test has retry attempts
 																		if (retryAttempts.length > 0 && test.status === "passed") {
@@ -3362,7 +3382,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
 																		const testIgnoredApis = testApiLog?.ignoredApis || [];
 
 																		return `
-                            <tr class="test-row-expandable" onclick="window.toggleTestSteps(this, ${globalTestIndex})" data-search-text="${escapeHtml(searchText)}" data-status-type="${statusType}" style="font-size: 11px;">
+                            <tr class="test-row-expandable" onclick="window.toggleTestSteps(this, ${globalTestIndex})" data-search-text="${escapeHtml(searchText)}" data-status-type="${statusType}" data-retries="${test.retries || 0}" style="font-size: 11px;">
                                 <td style="font-weight: 500; padding: 8px 12px; font-size: 11px; line-height: 1.3;">
                                     <div style="margin-bottom: 2px;">${escapeHtml(test.name)}</div>
                                     ${tags.map((tag) => `<span class="tag-badge" style="font-size: 9px; padding: 2px 6px;">${tag}</span>`).join("")}
@@ -3982,14 +4002,14 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
                 
                 <div class="filter-container" style="margin-bottom: 20px;">
                     <label style="font-size: 14px; font-weight: 600; margin-bottom: 8px; display: block;">🎯 Filter by Status:</label>
-                    <select id="statusFilter" class="filter-input" onchange="filterTestsByStatus(this.value)" style="width: 250px;">
+                    <select id="statusFilter" class="filter-input" data-tw-icons='{"all":"listChecks","passed":["check","pass"],"failed":["x","fail"],"skipped":["skip","muted"],"flaky":["refresh","warn"],"timedOut":["timer","warn"],"interrupted":["warn","warn"]}' onchange="filterTestsByStatus(this.value)" style="width: 250px;">
                         <option value="all">All Tests (${tests.length})</option>
-                        <option value="passed">✅ Passed (${summary.passed})</option>
-                        <option value="failed">❌ Failed (${summary.failed})</option>
-                        <option value="skipped">⏭️ Skipped (${summary.skipped || 0})</option>
-                        <option value="flaky">🔄 Flaky/Retry (${tests.filter((t) => t.retries > 0).length})</option>
-                        <option value="timedOut">⏱️ Timed Out (${tests.filter((t) => t.status === "timedOut").length})</option>
-                        <option value="interrupted">⚠️ Interrupted (${tests.filter((t) => t.status === "interrupted").length})</option>
+                        <option value="passed">Passed (${summary.passed})</option>
+                        <option value="failed">Failed (${summary.failed})</option>
+                        <option value="skipped">Skipped (${summary.skipped || 0})</option>
+                        <option value="flaky">Flaky/Retry (${tests.filter((t) => t.retries > 0).length})</option>
+                        <option value="timedOut">Timed Out (${tests.filter((t) => t.status === "timedOut").length})</option>
+                        <option value="interrupted">Interrupted (${tests.filter((t) => t.status === "interrupted").length})</option>
                     </select>
                 </div>
                 
@@ -4122,7 +4142,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
 										// Get video path (only for failed tests, not retries)
 										// Check if this is a retry - if test has retry attempts and passed, skip video
 										const customData = Object.values(customTestData).find((data) => data.title === test.name);
-										const hasRetryAttempts = customData?.retryAttempts?.length > 0;
+										const hasRetryAttempts = getRetryAttempts(test, customData).length > 0;
 										const isRetry = hasRetryAttempts && test.status === "passed";
 
 										// Get test ID from custom data (has real Playwright test.id) or fallback to test.id or test name
@@ -4357,7 +4377,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
 
 										// Get video path (only for failed tests, not retries)
 										const customData = Object.values(customTestData).find((data) => data.title === test.name);
-										const hasRetryAttempts = customData?.retryAttempts?.length > 0;
+										const hasRetryAttempts = getRetryAttempts(test, customData).length > 0;
 										const isRetry = hasRetryAttempts && test.status === "passed";
 
 										// Get test ID from custom data (has real Playwright test.id) or fallback to test.id or test name
@@ -5163,7 +5183,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
                     
                     // Check status match
                     const rowStatus = row.getAttribute('data-status-type');
-                    const statusMatches = selectedStatus === 'all' || selectedStatus === rowStatus;
+                    const statusMatches = window.twRowMatchesStatus ? window.twRowMatchesStatus(row, selectedStatus) : (selectedStatus === 'all' || selectedStatus === rowStatus);
                     
                     // Show test if BOTH text AND status match
                     const textMatch = suiteMatches || testMatches;
@@ -5488,6 +5508,14 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
         };
         
         // Filter Tests by Status
+        // A test matches a status filter by its status type; "retried" matches every test that needed a retry,
+        // whether the retry passed (flaky) or failed again.
+        window.twRowMatchesStatus = function(row, status) {
+            if (status === 'all') return true;
+            if (status === 'retried') return Number(row.getAttribute('data-retries') || 0) > 0;
+            return status === row.getAttribute('data-status-type');
+        };
+
         window.filterTestsByStatus = function(status) {
             const testsTab = document.getElementById('testsTab');
             if (!testsTab) return;
@@ -5496,8 +5524,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
             const allTestRows = testsTab.querySelectorAll('tr.test-row-expandable');
             
             allTestRows.forEach((row, index) => {
-                const rowStatus = row.getAttribute('data-status-type');
-                const shouldShow = (status === 'all' || status === rowStatus);
+                const shouldShow = window.twRowMatchesStatus(row, status);
                 
                 // Show/hide the test row
                 row.style.display = shouldShow ? '' : 'none';
@@ -5512,6 +5539,46 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
                     // If test is shown, leave details as is (user controls expand/collapse)
                 }
             });
+
+            // A suite with no matching test is hidden; one with a match is shown.
+            testsTab.querySelectorAll('details').forEach((details) => {
+                const rows = details.querySelectorAll('tr.test-row-expandable');
+                if (!rows.length) return;
+                const hasMatch = Array.from(rows).some((row) => window.twRowMatchesStatus(row, status));
+                details.style.display = hasMatch || status === 'all' ? '' : 'none';
+            });
+        };
+
+        // Overview "Retries" shortcut: open All Tests filtered to the tests that were retried, expand their
+        // suites, scroll to the first one, highlight it and open its details (Retry History is inside).
+        window.goToRetriedTests = function() {
+            const testsButton = document.querySelector('.tab-button[data-tab="tests"]');
+            if (testsButton) window.switchTab('tests', testsButton);
+            setTimeout(() => {
+                const testsTab = document.getElementById('testsTab');
+                if (!testsTab) return;
+                const filter = document.getElementById('testsStatusFilter');
+                if (filter) filter.value = 'retried';
+                window.filterTestsByStatus('retried');
+                const matches = Array.from(testsTab.querySelectorAll('tr.test-row-expandable')).filter((row) =>
+                    window.twRowMatchesStatus(row, 'retried')
+                );
+                matches.forEach((row) => {
+                    // Open every enclosing <details> (hub and suite groups)
+                    let node = row.closest('details');
+                    while (node) {
+                        node.open = true;
+                        node = node.parentElement ? node.parentElement.closest('details') : null;
+                    }
+                    row.style.backgroundColor = '#fef3c7';
+                });
+                if (matches.length) {
+                    matches[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    setTimeout(() => matches.forEach((row) => { row.style.backgroundColor = ''; }), 2500);
+                    // Expand the first one so its Retry History is visible right away
+                    setTimeout(() => matches[0].click(), 400);
+                }
+            }, 100);
         };
     </script>
 </body>
@@ -5527,7 +5594,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
         <a href="mailto:frank.ungun@gmail.com" style="color: #9ca3af; text-decoration: none;">All rights reserved © 2025</a>
     </footer>
 </body>`;
-	const htmlWithClosingTags = html.replace("</body>", emojiIconScript + footer);
+	const htmlWithClosingTags = html.replace("</body>", emojiIconScript + iconSelectScript + footer);
 	return htmlWithClosingTags;
 }
 
