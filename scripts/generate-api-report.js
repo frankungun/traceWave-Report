@@ -323,78 +323,70 @@ function generateAPIInsights(currentStats, history, logs) {
 	}
 
 	// 8. Recurring API Endpoint Instability
+	// An endpoint is unstable when it has unexpected failures in at least 3 of the last 5 RUNS.
+	// Failed requests inside tests that passed are expected negative-test responses (e.g. a 409
+	// the test asserts on), so they are not instability. Logs without a testStatus (older history)
+	// cannot be classified and are still counted.
+	const isUnexpectedFailureLog = (log) => !log.testStatus || FAILED_TEST_STATUSES.has(log.testStatus);
+	const endpointKey = (api) => `${api.method}::${api.url}`;
+	const unstableEndpoints = [];
 	if (logs && logs.length > 0 && history.length >= 3) {
-		const endpointFailures = new Map();
+		const endpointStatusCodes = new Map();
 
-		// Collect failures from current run with status codes
-		logs.forEach((log) => {
-			if (log.failedApis) {
-				log.failedApis.forEach((api) => {
-					const key = `${api.method}::${api.url}`;
-					if (!endpointFailures.has(key)) {
-						endpointFailures.set(key, { count: 0, statusCodes: new Set() });
-					}
-					const data = endpointFailures.get(key);
-					data.count += 1;
-
-					// Extract status code from error text
-					const statusMatch = api.errorText?.match(/(\d{3})/);
-					if (statusMatch) {
-						data.statusCodes.add(statusMatch[1]);
-					}
-				});
-			}
+		// Endpoints with unexpected failures in the current run
+		logs.filter(isUnexpectedFailureLog).forEach((log) => {
+			(log.failedApis || []).forEach((api) => {
+				const key = endpointKey(api);
+				if (!endpointStatusCodes.has(key)) endpointStatusCodes.set(key, new Set());
+				const statusMatch = api.errorText?.match(/(\d{3})/);
+				if (statusMatch) endpointStatusCodes.get(key).add(statusMatch[1]);
+			});
 		});
 
-		// Check historical failures (last 5 runs)
-		const unstableEndpoints = [];
-		endpointFailures.forEach((data, endpoint) => {
-			let historicalFailures = 0;
-			let historicalRuns = 0;
+		const analyzedRuns = history.slice(0, 5);
+		endpointStatusCodes.forEach((statusCodes, endpoint) => {
+			let runsWithFailures = 0;
+			let totalFailedRequests = 0;
 
-			history.slice(0, 5).forEach((run) => {
-				historicalRuns++;
-				if (run.logs) {
-					run.logs.forEach((log) => {
-						if (log.failedApis) {
-							log.failedApis.forEach((api) => {
-								const key = `${api.method}::${api.url}`;
-								if (key === endpoint) {
-									historicalFailures++;
-								}
-							});
-						}
+			analyzedRuns.forEach((run) => {
+				let failedInRun = 0;
+				(run.logs || []).filter(isUnexpectedFailureLog).forEach((log) => {
+					(log.failedApis || []).forEach((api) => {
+						if (endpointKey(api) === endpoint) failedInRun++;
 					});
-				}
+				});
+				if (failedInRun > 0) runsWithFailures++;
+				totalFailedRequests += failedInRun;
 			});
 
-			// If endpoint failed in 3+ of last 5 runs
-			if (historicalRuns >= 3 && historicalFailures >= 3) {
+			if (analyzedRuns.length >= 3 && runsWithFailures >= 3) {
 				const [method, url] = endpoint.split("::");
-				const statusCodes = Array.from(data.statusCodes).join(", ");
 				unstableEndpoints.push({
 					method,
-					url: url, // Show full URL without truncation
-					failures: historicalFailures,
-					runs: historicalRuns,
-					statusCodes: statusCodes || "Unknown",
+					url, // Show full URL without truncation
+					runsWithFailures,
+					runs: analyzedRuns.length,
+					recurrenceRate: Math.round((runsWithFailures / analyzedRuns.length) * 100),
+					totalFailedRequests,
+					statusCodes: Array.from(statusCodes).join(", ") || "Unknown",
 				});
 			}
 		});
+	}
 
-		if (unstableEndpoints.length > 0) {
+	if (unstableEndpoints.length > 0) {
 			const topUnstable = unstableEndpoints.slice(0, 2);
 			const endpointList = topUnstable
-				.map((e) => `${escapeHtml(e.method)} ${escapeHtml(e.url)} (${e.failures}/${e.runs} runs) - Status: ${escapeHtml(e.statusCodes)}`)
+				.map((e) => `${escapeHtml(e.method)} ${escapeHtml(e.url)} (failed in ${e.runsWithFailures}/${e.runs} runs, ${e.recurrenceRate}% recurrence, ${e.totalFailedRequests} failed requests) - Status: ${escapeHtml(e.statusCodes)}`)
 				.join(" | ");
 
 			insights.push({
 				type: "critical",
 				icon: "🔄",
 				title: "Recurring API Endpoint Instability",
-				message: `${unstableEndpoints.length} endpoint(s) failing consistently - High priority: ${endpointList}`,
+				message: `${unstableEndpoints.length} endpoint(s) with unexpected failures in 3+ of the last 5 runs (failures in passing negative tests are excluded) - High priority: ${endpointList}`,
+				details: unstableEndpoints,
 			});
-		}
 	}
 
 	// 9. API Performance Degradation Trend (enhanced)
