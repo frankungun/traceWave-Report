@@ -239,7 +239,7 @@ Examples:
   node scripts/reportConfig.js reset
 
 Report Types:
-  - Full Mode (npm run ui-report:generate)     - Complete with history & AI insights
+  - Full Mode (npm run ui-report:generate)     - Complete with history & quality intelligence
   - Local Mode (npm run ui-report:local)       - Lightweight for local development
   - Unified (npm run unified-report:generate)  - UI + API combined
 			`);

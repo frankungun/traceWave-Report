@@ -1455,8 +1455,8 @@ ${insightsCss}${kpiCss}${healthCss}${apiOverviewCss}${trendCss}${apiTestsCss}
                         <span class="tab-icon">📊</span>
                         <span>Overview</span>
                     </button>
-                    <button class="tab-button" onclick="switchTab('insights')" title="AI-powered quality insights and predictions">
-                        <span class="tab-icon">🤖</span>
+                    <button class="tab-button" onclick="switchTab('insights')" title="Rule-based quality intelligence: trends, failure patterns and predictive indicators">
+                        <span class="tab-icon">💡</span>
                         <span>Release Readiness</span>
                         <span class="badge info" style="margin-left: auto;">${aiInsights.length}</span>
                     </button>

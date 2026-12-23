@@ -689,10 +689,10 @@ function insightsPanelUnsafe(insights) {
 		.join("");
 
 	return `
-	<section class="ins-panel" aria-label="Insights and Recommendations">
+	<section class="ins-panel" aria-label="Quality Intelligence">
 		<div class="ins-top">
 			<span class="ins-top-ico">${insIcon("clipboard", 20)}</span>
-			<div><h3>Insights &amp; Recommendations</h3><p>Quality trends, failure patterns and predictive signals</p></div>
+			<div><h3>Quality Intelligence</h3><p>Rule-based analysis of this run and recent history: quality trends, failure patterns, predictive indicators and automated recommendations</p></div>
 			<span class="ins-count">${list.length} insights</span>
 		</div>
 		<div class="ins-stats">${order

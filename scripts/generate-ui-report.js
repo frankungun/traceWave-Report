@@ -1678,7 +1678,7 @@ function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurr
 			const advancedInsights = generateAdvancedAIInsights(tests, historyForComparison, currentStats);
 			insights.push(...advancedInsights);
 		} catch (error) {
-			console.warn("⚠️ Advanced AI insights generation failed:", error.message);
+			console.warn("⚠️ Quality intelligence generation failed:", error.message);
 			console.warn("⚠️ Error stack:", error.stack);
 		}
 	}
@@ -2093,7 +2093,7 @@ function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurr
 	}
 
 	console.log(
-		`📊 Generated ${insights.length} AI insights (historyForComparison: ${historyForComparison.length} runs)`
+		`📊 Generated ${insights.length} quality insights (historyForComparison: ${historyForComparison.length} runs)`
 	);
 	return insights;
 }
@@ -2933,7 +2933,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
                         <span>Overview</span>
                     </button>
                     <button class="tab-button" data-tab="insights">
-                        <span class="tab-icon">🤖</span>
+                        <span class="tab-icon">💡</span>
                         <span>Release Readiness</span>
                         <span class="badge info" style="margin-left: auto;">${aiInsights.length}</span>
                     </button>

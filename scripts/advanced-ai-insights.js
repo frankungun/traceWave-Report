@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 
 /**
- * Advanced AI-Powered Insights for Test Analysis
+ * Quality Intelligence: rule-based insights for test analysis
  *
- * This module provides proactive failure detection and predictive analytics
- * that go beyond basic metrics to catch issues before they become critical.
+ * Deterministic JavaScript analytics (retry effectiveness, historical comparison,
+ * recurring failures, predictive indicators). It does not use an AI model and its
+ * output is not an AI-verified root cause analysis.
  */
 
 /**
