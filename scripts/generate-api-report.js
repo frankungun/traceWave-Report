@@ -11,6 +11,7 @@ const { faviconLink } = require("./theme/branding");
 const { emojiIconScript } = require("./theme/emoji-icons");
 const path = require("path");
 const { getChartJsScriptTag } = require("./utils/chartjs-inline");
+const { classifyApiLogs } = require("./utils/api-failure-metrics");
 
 /**
  * Escapes text for safe use in HTML text and double-quoted attribute values.
@@ -159,18 +160,18 @@ function generateAPIInsights(currentStats, history, logs) {
 	}
 
 	// Test Coverage (always show)
-	const testsWithFailures = currentStats.failedTests.length;
-	const testCoverage =
-		currentStats.totalTests > 0
-			? (((currentStats.totalTests - testsWithFailures) / currentStats.totalTests) * 100).toFixed(1)
-			: 0;
+	// Same definitions as the overview: failed assertions = final Playwright verdict; retried first attempts
+	// are counted once as failed attempts, not as extra tests.
+	const testsWithFailures = currentStats.failedAssertions.length;
+	const executedTests = Math.max(currentStats.totalTests - (currentStats.failedAttempts || 0), 0);
+	const testCoverage = executedTests > 0 ? (((executedTests - testsWithFailures) / executedTests) * 100).toFixed(1) : 0;
 
 	if (testsWithFailures > 0) {
 		insights.push({
-			type: testsWithFailures > currentStats.totalTests * 0.3 ? "critical" : "warning",
+			type: testsWithFailures > executedTests * 0.3 ? "critical" : "warning",
 			icon: "📊",
 			title: "Test Coverage Impact",
-			message: `${testsWithFailures} out of ${currentStats.totalTests} tests have API failures | ${testCoverage}% tests fully passed | Review failing endpoints`,
+			message: `${testsWithFailures} out of ${executedTests} tests failed their final verdict | ${testCoverage}% passed | ${currentStats.testsWithHttpErrors} test run(s) had HTTP errors (${currentStats.expectedErrorResponses} expected in passing tests, ${currentStats.unexpectedHttpErrors} unexpected)${currentStats.failedAttempts ? ` | ${currentStats.failedAttempts} failed attempt(s) passed on retry` : ""} | Review failing endpoints`,
 		});
 	} else if (currentStats.totalTests > 0) {
 		insights.push({
@@ -245,15 +246,16 @@ function generateAPIInsights(currentStats, history, logs) {
 	}
 
 	// 5. Widespread Failures Check
-	const failedTestCount = currentStats.failedTests.length;
-	const failureConcentration = currentStats.totalTests > 0 ? (failedTestCount / currentStats.totalTests) * 100 : 0;
+	const failedTestCount = currentStats.failedAssertions.length;
+	const executedForConcentration = Math.max(currentStats.totalTests - (currentStats.failedAttempts || 0), 0);
+	const failureConcentration = executedForConcentration > 0 ? (failedTestCount / executedForConcentration) * 100 : 0;
 
 	if (failureConcentration > 30) {
 		insights.push({
 			type: "warning",
 			icon: "📊",
 			title: "Widespread Failures",
-			message: `${failedTestCount} out of ${currentStats.totalTests} tests have API failures (${failureConcentration.toFixed(1)}%)`,
+			message: `${failedTestCount} out of ${executedForConcentration} tests failed their final verdict (${failureConcentration.toFixed(1)}%)`,
 		});
 	}
 
@@ -510,20 +512,11 @@ function calculateStats(logs) {
 		avgDuration: 0,
 		maxDuration: 0,
 		slowApis: 0,
-		// Tests with any failed HTTP call or a failing verdict (kept for existing insights and history).
+		// Legacy: tests with any failed HTTP call or failing verdict. Kept so old history entries stay readable;
+		// nothing displays it any more, use failedAssertions / testsWithHttpErrors instead.
 		failedTests: [],
-		// Playwright final verdict failed (failed/timedOut/interrupted); logs without a verdict fall back to HTTP failures.
-		failedAssertions: [],
-		testsWithHttpErrors: 0,
-		failedHttpRequests: 0,
-		// Failed requests inside tests that passed (e.g. an asserted 409/401 in a negative test).
-		expectedErrorResponses: 0,
-		unexpectedHttpErrors: 0,
-		// Failing-verdict logs whose test also passed in another log (failed first attempt, passed on retry).
-		failedAttempts: 0,
 	};
 
-	const passedTestNames = new Set(logs.filter((l) => l.testStatus === "passed").map((l) => l.testName));
 
 	let totalDurationMs = 0;
 
@@ -543,25 +536,6 @@ function calculateStats(logs) {
 		const slowCount = log.successfulApis.filter((api) => api.duration > 120000).length;
 		stats.slowApis += slowCount;
 
-		// Failure classification: verdict (assertions) vs HTTP-level errors
-		const failedHttp = (log.failedApis || []).length;
-		const verdictFailed = log.testStatus ? FAILED_TEST_STATUSES.has(log.testStatus) : failedHttp > 0;
-		stats.failedHttpRequests += failedHttp;
-		if (failedHttp > 0) stats.testsWithHttpErrors += 1;
-		if (log.testStatus && !verdictFailed) stats.expectedErrorResponses += failedHttp;
-		// A failed first attempt of a test that passed on retry is a failed attempt, not a failed assertion.
-		const passedOnRetry = verdictFailed && Boolean(log.testStatus) && passedTestNames.has(log.testName);
-		if (passedOnRetry) stats.failedAttempts += 1;
-		if (verdictFailed && !passedOnRetry) {
-			stats.failedAssertions.push({
-				testName: log.testName,
-				failedCount: failedHttp,
-				failedApis: log.failedApis || [],
-				testStatus: log.testStatus,
-				testError: log.testError,
-			});
-		}
-
 		// Track failed tests
 		if (isFailedLog(log)) {
 			stats.failedTests.push({
@@ -574,7 +548,8 @@ function calculateStats(logs) {
 		}
 	});
 
-	stats.unexpectedHttpErrors = stats.failedHttpRequests - stats.expectedErrorResponses;
+	// Failure metrics have one shared definition (history and insights use the same function).
+	Object.assign(stats, classifyApiLogs(logs));
 	stats.avgDuration = stats.totalApis > 0 ? Math.round(totalDurationMs / stats.totalApis) : 0;
 
 	return stats;

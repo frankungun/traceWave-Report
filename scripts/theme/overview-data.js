@@ -6,6 +6,7 @@
 const fs = require("fs");
 const path = require("path");
 const { checkRunCompatibility } = require("../utils/run-compatibility");
+const { classifyApiLogs } = require("../utils/api-failure-metrics");
 
 const FAILED_STATUSES = new Set(["failed", "timedOut", "interrupted"]);
 
@@ -971,7 +972,10 @@ function apiRuns(history) {
 		bad: r.stats.totalFailed || 0,
 		avg: r.stats.avgDuration || 0,
 		tests: r.stats.totalTests || 0,
-		failedTests: Array.isArray(r.stats.failedTests) ? r.stats.failedTests.length : 0,
+		// Same definition as the overview. Old history entries have no failedAssertions, so derive it from their logs.
+		failedAssertions: Array.isArray(r.stats.failedAssertions)
+			? r.stats.failedAssertions.length
+			: classifyApiLogs(r.logs).failedAssertions.length,
 		slow: (Array.isArray(r.logs) ? r.logs : []).reduce((a, l) => a + (l?.successfulApis || []).filter((c) => c.duration > 120000).length, 0),
 	}));
 }
@@ -1012,7 +1016,7 @@ function apiHistoryPanelUnsafe({ history, formatDuration, maxRuns }) {
 		cards: [
 			tcCard({ icon: "activity", title: "HTTP Success", value: `${rateOf(last)}%`, tone: rateOf(last) >= 99 ? "pass" : rateOf(last) >= 90 ? "warn" : "fail", right: deltaText(rateOf(last), rateOf(prev), " pts"), chart: tcChart({ type: "line", values: runs.map(rateOf), color: rateOf(last) >= 99 ? "var(--c-pass,#15803d)" : "var(--c-warn,#b45309)" }), labels }),
 			tcCard({ icon: "clock", title: "Average Response", value: fmt(last.avg), right: deltaText(last.avg, prev.avg, "", true), chart: tcChart({ type: "line", values: runs.map((r) => r.avg), color: "var(--c-accent,#2563eb)" }), labels }),
-			tcCard({ icon: "circleX", title: "Failed Tests", value: String(last.failedTests), tone: last.failedTests ? "fail" : "pass", right: deltaText(last.failedTests, prev.failedTests), chart: tcChart({ type: "bar", values: runs.map((r) => r.failedTests), color: "var(--c-fail,#dc2626)" }), labels }),
+			tcCard({ icon: "circleX", title: "Failed Test Assertions", value: String(last.failedAssertions), tone: last.failedAssertions ? "fail" : "pass", right: deltaText(last.failedAssertions, prev.failedAssertions), chart: tcChart({ type: "bar", values: runs.map((r) => r.failedAssertions), color: "var(--c-fail,#dc2626)" }), labels }),
 			tcCard({ icon: "gauge", title: "Slow APIs", value: String(last.slow), tone: last.slow ? "warn" : "pass", right: deltaText(last.slow, prev.slow), chart: tcChart({ type: "line", values: runs.map((r) => r.slow), color: "var(--c-pass,#15803d)" }), labels }),
 		],
 	});
