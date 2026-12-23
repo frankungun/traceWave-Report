@@ -683,7 +683,9 @@ function escapeHtml(value) {
 	return String(value || "")
 		.replace(/&/g, "&amp;")
 		.replace(/</g, "&lt;")
-		.replace(/>/g, "&gt;");
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+		.replace(/'/g, "&#39;");
 }
 
 function renderSecurityPanel(securityLog) {
@@ -988,11 +990,11 @@ function buildSecurityInsightAccordion(summaryClass, summaryTextColor, title, it
 		.slice(0, 12)
 		.map((item) => {
 			const label = item?.label || "Unknown security finding";
-			const escapedName = item?.testName ? escapeForJsSingleQuote(item.testName) : "";
+			const escapedName = item?.testName ? escapeHtml(item.testName) : "";
 			const linkedTest = item?.testName
-				? `<a href=\"#\" onclick=\"window.goToTestInAllTests('${escapedName}'); return false;\" style=\"color:#ffffff;text-decoration:underline;font-weight:700;\">${item.testName}</a>`
+				? `<a href=\"#\" data-tw-goto=\"${escapedName}\" style=\"color:#ffffff;text-decoration:underline;font-weight:700;\">${escapedName}</a>`
 				: "Unknown test";
-			return `<div style=\"margin: 6px 0; padding: 4px 0;\">• ${linkedTest}: <span style=\"color:#e2e8f0;\">${label}</span></div>`;
+			return `<div style=\"margin: 6px 0; padding: 4px 0;\">• ${linkedTest}: <span style=\"color:#e2e8f0;\">${escapeHtml(label)}</span></div>`;
 		})
 		.join("");
 
@@ -1767,8 +1769,8 @@ function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurr
 			// Create HTML list for each unstable test (dropdown format)
 			const testList = topUnstable
 				.map((t) => {
-					const escapedName = t.name.replace(/'/g, "\\'");
-					return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" onclick="window.goToTestInAllTests('${escapedName}'); return false;" style="color: white; text-decoration: underline; font-weight: 700;">"${t.name}"</a> <span style="color: #fef3c7; font-weight: 500;">(${t.failureRate}% fail rate)</span></div>`;
+					const escapedName = escapeHtml(t.name);
+					return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" data-tw-goto="${escapedName}" style="color: white; text-decoration: underline; font-weight: 700;">"${escapedName}"</a> <span style="color: #fef3c7; font-weight: 500;">(${t.failureRate}% fail rate)</span></div>`;
 				})
 				.join("");
 
@@ -1830,8 +1832,8 @@ function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurr
 			// Create HTML list for each recurring skipped test (dropdown format)
 			const testList = topSkipped
 				.map((t) => {
-					const escapedName = t.name.replace(/'/g, "\\'");
-					return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" onclick="window.goToTestInAllTests('${escapedName}'); return false;" style="color: white; text-decoration: underline; font-weight: 700;">"${t.name}"</a> <span style="color: #bfdbfe; font-weight: 500;">(${t.skipRate}% skip rate, ${t.skipped}/${t.runs} runs)</span></div>`;
+					const escapedName = escapeHtml(t.name);
+					return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" data-tw-goto="${escapedName}" style="color: white; text-decoration: underline; font-weight: 700;">"${escapedName}"</a> <span style="color: #bfdbfe; font-weight: 500;">(${t.skipRate}% skip rate, ${t.skipped}/${t.runs} runs)</span></div>`;
 				})
 				.join("");
 
@@ -1866,11 +1868,11 @@ function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurr
 					// Create HTML list for each slow test (dropdown format)
 					const testList = slowTests
 						.map((t) => {
-							const escapedName = t.name.replace(/'/g, "\\'");
+							const escapedName = escapeHtml(t.name);
 							const testDuration = (t.duration / 1000).toFixed(1);
 							const avgDurationSec = (currentAvgDuration / 1000).toFixed(1);
 							const slowdown = ((t.duration / currentAvgDuration - 1) * 100).toFixed(0);
-							return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" onclick="window.goToTestInAllTests('${escapedName}'); return false;" style="color: white; text-decoration: underline; font-weight: 700;">"${t.name}"</a> <span style="color: #fef3c7; font-weight: 500;">(${testDuration}s, +${slowdown}% vs avg ${avgDurationSec}s)</span></div>`;
+							return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" data-tw-goto="${escapedName}" style="color: white; text-decoration: underline; font-weight: 700;">"${escapedName}"</a> <span style="color: #fef3c7; font-weight: 500;">(${testDuration}s, +${slowdown}% vs avg ${avgDurationSec}s)</span></div>`;
 						})
 						.join("");
 
@@ -2006,8 +2008,8 @@ function generateAIInsights(currentStats, history, tests = [], isHistoryWithCurr
 					// Create test links for this locator
 					const testList = testNames
 						.map((testName) => {
-							const escapedName = testName.replace(/'/g, "\\'");
-							return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" onclick="window.goToTestInAllTests('${escapedName}'); return false;" style="color: white; text-decoration: underline; font-weight: 700;">"${testName}"</a></div>`;
+							const escapedName = escapeHtml(testName);
+							return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" data-tw-goto="${escapedName}" style="color: white; text-decoration: underline; font-weight: 700;">"${escapedName}"</a></div>`;
 						})
 						.join("");
 
@@ -4216,7 +4218,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
                         
                         <!-- Quick Actions -->
                         <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
-                            <button onclick="window.goToTestInAllTests('${test.name.replace(/'/g, "\\'")}');" style="padding: 8px 14px; background: ${primaryColor}; color: white; border: none; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; transition: all 0.2s;" onmouseover="this.style.background='${primaryColorDark}'" onmouseout="this.style.background='${primaryColor}'">
+                            <button data-tw-goto="${escapeHtml(test.name)}" style="padding: 8px 14px; background: ${primaryColor}; color: white; border: none; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; transition: all 0.2s;" onmouseover="this.style.background='${primaryColorDark}'" onmouseout="this.style.background='${primaryColor}'">
                                 🧪 Go to Test Details
                             </button>
                             ${
@@ -4451,7 +4453,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
                         
                         <!-- Quick Actions -->
                         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                            <button onclick="window.goToTestInAllTests('${test.name.replace(/'/g, "\\'")}');" style="padding: 8px 14px; background: ${primaryColor}; color: white; border: none; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; transition: all 0.2s;" onmouseover="this.style.background='${primaryColorDark}'" onmouseout="this.style.background='${primaryColor}'">
+                            <button data-tw-goto="${escapeHtml(test.name)}" style="padding: 8px 14px; background: ${primaryColor}; color: white; border: none; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; transition: all 0.2s;" onmouseover="this.style.background='${primaryColorDark}'" onmouseout="this.style.background='${primaryColor}'">
                                 🧪 Go to Test Details
                             </button>
                         </div>
@@ -4676,7 +4678,7 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
 														const module = extractModule(test.filePath);
 
 														return `
-                        <tr data-stability="${test.stability}" onclick="window.goToTestInAllTests('${test.name.replace(/'/g, "\\'")}')" style="cursor: pointer;" title="Click to view test details">
+                        <tr data-stability="${test.stability}" data-tw-goto="${escapeHtml(test.name)}" style="cursor: pointer;" title="Click to view test details">
                             <td style="font-size: 11px;">
                                 <div style="font-weight: 500; margin-bottom: 2px;">${test.name}</div>
                                 <div style="color: #9ca3af; font-size: 10px;">${module}</div>
@@ -5149,6 +5151,14 @@ function generateHtmlReport(stats, history, timestamp, apiLogs = [], securityLog
             });
         });
         
+        // Test names are carried as data (data-tw-goto), never inside inline JavaScript.
+        document.addEventListener('click', function(event) {
+            const trigger = event.target.closest && event.target.closest('[data-tw-goto]');
+            if (!trigger) return;
+            event.preventDefault();
+            window.goToTestInAllTests(trigger.getAttribute('data-tw-goto'));
+        });
+
         // Navigate to test in All Tests tab
         window.goToTestInAllTests = function(testName) {
             // Switch to All Tests tab

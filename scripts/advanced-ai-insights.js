@@ -8,6 +8,19 @@
  */
 
 /**
+ * Escapes text for safe use in HTML text and double-quoted attribute values.
+ * Test names and log content are data, never markup.
+ */
+function escapeHtml(value) {
+	return String(value ?? "")
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+		.replace(/'/g, "&#39;");
+}
+
+/**
  * 1. RETRY EFFECTIVENESS ANALYSIS
  * Analyzes how successful retries are and identifies tests that consistently need retries
  */
@@ -39,10 +52,10 @@ function analyzeRetryEffectiveness(tests, history) {
 			// Create HTML list for each retry test (collapsible format)
 			const testList = testsWithRetries
 				.map((test) => {
-					const escapedName = test.name.replace(/'/g, "\\'");
+					const escapedName = escapeHtml(test.name);
 					const retryCount = test.retries || 0;
 					const statusIcon = test.status === "passed" ? "✅" : "❌";
-					return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" onclick="window.goToTestInAllTests('${escapedName}'); return false;" style="color: white; text-decoration: underline; font-weight: 700;">${statusIcon} "${test.name}"</a> <span style="color: #fee2e2; font-weight: 500;">(${retryCount} retry${retryCount > 1 ? "ies" : ""})</span></div>`;
+					return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" data-tw-goto="${escapedName}" style="color: white; text-decoration: underline; font-weight: 700;">${statusIcon} "${escapedName}"</a> <span style="color: #fee2e2; font-weight: 500;">(${retryCount} retry${retryCount > 1 ? "ies" : ""})</span></div>`;
 				})
 				.join("");
 
@@ -58,10 +71,10 @@ function analyzeRetryEffectiveness(tests, history) {
 			// Create HTML list for each retry test (collapsible format)
 			const testList = testsWithRetries
 				.map((test) => {
-					const escapedName = test.name.replace(/'/g, "\\'");
+					const escapedName = escapeHtml(test.name);
 					const retryCount = test.retries || 0;
 					const statusIcon = test.status === "passed" ? "✅" : "❌";
-					return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" onclick="window.goToTestInAllTests('${escapedName}'); return false;" style="color: white; text-decoration: underline; font-weight: 700;">${statusIcon} "${test.name}"</a> <span style="color: #fef3c7; font-weight: 500;">(${retryCount} retry${retryCount > 1 ? "ies" : ""})</span></div>`;
+					return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" data-tw-goto="${escapedName}" style="color: white; text-decoration: underline; font-weight: 700;">${statusIcon} "${escapedName}"</a> <span style="color: #fef3c7; font-weight: 500;">(${retryCount} retry${retryCount > 1 ? "ies" : ""})</span></div>`;
 				})
 				.join("");
 
@@ -98,8 +111,8 @@ function analyzeRetryEffectiveness(tests, history) {
 			// Create HTML list for each retry-dependent test (collapsible format)
 			const testList = retryDependentTests
 				.map((testName) => {
-					const escapedName = testName.replace(/'/g, "\\'");
-					return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" onclick="window.goToTestInAllTests('${escapedName}'); return false;" style="color: white; text-decoration: underline; font-weight: 700;">"${testName}"</a></div>`;
+					const escapedName = escapeHtml(testName);
+					return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" data-tw-goto="${escapedName}" style="color: white; text-decoration: underline; font-weight: 700;">"${escapedName}"</a></div>`;
 				})
 				.join("");
 
@@ -159,8 +172,8 @@ function detectChronicFailures(tests, history) {
 		// Create HTML list for each chronic failure test (collapsible format)
 		const testList = sortedFailures
 			.map((failure) => {
-				const escapedName = failure.name.replace(/'/g, "\\'");
-				return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" onclick="window.goToTestInAllTests('${escapedName}'); return false;" style="color: white; text-decoration: underline; font-weight: 700;">❌ "${failure.name}"</a> <span style="color: #fee2e2; font-weight: 500;">(${failure.runs} consecutive failures)</span></div>`;
+				const escapedName = escapeHtml(failure.name);
+				return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" data-tw-goto="${escapedName}" style="color: white; text-decoration: underline; font-weight: 700;">❌ "${escapedName}"</a> <span style="color: #fee2e2; font-weight: 500;">(${failure.runs} consecutive failures)</span></div>`;
 			})
 			.join("");
 
@@ -717,8 +730,8 @@ function detectTestStatusChanges(tests, history) {
 		if (regressedTests.length > 0) {
 			const regressedList = regressedTests
 				.map((testName) => {
-					const escapedName = testName.replace(/'/g, "\\'");
-					return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" onclick="window.goToTestInAllTests('${escapedName}'); return false;" style="color: white; text-decoration: underline; font-weight: 700;">❌ "${testName}"</a></div>`;
+					const escapedName = escapeHtml(testName);
+					return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" data-tw-goto="${escapedName}" style="color: white; text-decoration: underline; font-weight: 700;">❌ "${escapedName}"</a></div>`;
 				})
 				.join("");
 			
@@ -744,8 +757,8 @@ function detectTestStatusChanges(tests, history) {
 		if (recoveredTests.length > 0) {
 			const recoveredList = recoveredTests
 				.map((testName) => {
-					const escapedName = testName.replace(/'/g, "\\'");
-					return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" onclick="window.goToTestInAllTests('${escapedName}'); return false;" style="color: white; text-decoration: underline; font-weight: 700;">✅ "${testName}"</a></div>`;
+					const escapedName = escapeHtml(testName);
+					return `<div style="margin: 6px 0; padding: 4px 0;"><a href="#" data-tw-goto="${escapedName}" style="color: white; text-decoration: underline; font-weight: 700;">✅ "${escapedName}"</a></div>`;
 				})
 				.join("");
 			
