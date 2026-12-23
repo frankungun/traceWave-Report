@@ -1,0 +1,44 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>traceWave | Quality Intelligence</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #0d1117;
+      color: #f0f6fc;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      margin: 0;
+      text-align: center;
+    }
+    main { padding: 32px; }
+    h1 { font-size: 3rem; margin-bottom: 8px; }
+    h1 span { color: #58a6ff; }
+    p { color: #8b949e; }
+    a {
+      display: inline-block;
+      background: #2563eb;
+      padding: 12px 20px;
+      border-radius: 8px;
+      color: white;
+      text-decoration: none;
+      margin-top: 16px;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>trace<span>Wave</span></h1>
+    <p>Open Source Quality Intelligence Platform</p>
+    <p>UI Testing · API Analytics · Security · Release Readiness</p>
+    <a href="https://github.com/frankungun/traceWave-Report">
+      Explore on GitHub
+    </a>
+  </main>
+</body>
+</html>
